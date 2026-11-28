@@ -2,7 +2,7 @@
 
 Dziennik treningu siłowego (trójbój): plany od trenera, RPE, % Training maxa, e1RM, eksport do arkusza.
 
-**Aplikacja:** https://zielinov.github.io/Big-Boy-Note/ — otwórz na telefonie i wybierz „Dodaj do ekranu głównego” / „Zainstaluj aplikację”. Dane zapisują się na urządzeniu; kopię zapasową zrobisz w zakładce Więcej.
+**Aplikacja:** https://zielinov.github.io/Storklift/ — otwórz na telefonie i wybierz „Dodaj do ekranu głównego” / „Zainstaluj aplikację”. Dane zapisują się na urządzeniu; kopię zapasową zrobisz w zakładce Więcej.
 
 ## Struktura
 
