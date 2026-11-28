@@ -2995,6 +2995,24 @@
     app.addEventListener("touchend", end, { passive: true });
     app.addEventListener("touchcancel", end, { passive: true });
   })();
+  // przycisk „wstecz” telefonu (wersja na telefon, nie w Claude): zamyka otwarte okno, potem wraca do planu,
+  // a aplikację zamyka dopiero drugie naciśnięcie w ciągu 2 s. Na górze historii trzymamy jeden wpis-strażnika.
+  (() => {
+    if (window.claude || !history.pushState) return;
+    let armed = false, rearm = 0;
+    const guard = () => { try { history.pushState({ storkliftGuard: 1 }, ""); } catch { } };
+    try { if (!(history.state && history.state.storkliftGuard)) { history.replaceState({ storkliftBase: 1 }, ""); guard(); } } catch { }
+    window.addEventListener("popstate", () => {
+      clearTimeout(rearm);
+      if (sheetOpen()) { closeSheet(); guard(); armed = false; return; }
+      if (ui.tab !== "train") { ui.tab = "train"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
+      if (!armed) {
+        // pierwsze „wstecz” na planie: zostajemy na wpisie bazowym, kolejne naciśnięcie zamknie aplikację
+        armed = true; toast("Naciśnij „wstecz” jeszcze raz, aby zamknąć aplikację.");
+        rearm = setTimeout(() => { armed = false; guard(); }, 2000);
+      }
+    });
+  })();
   let rz = 0;
   window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (ui.tab === "progress") drawChart(); }, 150); });
 
