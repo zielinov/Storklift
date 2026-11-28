@@ -2939,31 +2939,61 @@
     }
   });
   document.addEventListener("toggle", (ev) => { if (ev.target && ev.target.id === "mus-card") ui.musOpen = ev.target.open; }, true);
-  // przesunięcie palcem w bok na zakładce Trening: poprzedni / następny tydzień bloku
+  // przesunięcie palcem w bok na zakładce Trening: poprzedni / następny tydzień bloku.
+  // Plan jedzie za palcem; po puszczeniu wyjeżdża w bok, a nowy tydzień wjeżdża z drugiej strony.
   (() => {
-    let x0 = null, y0 = 0, t0 = 0;
     const app = document.getElementById("app");
+    const reduce = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
+    let st = null; // {x0, y0, t0, mode: null|"h"|"v", el, dx}
+    const pane = () => app.querySelector(":scope > .stack");
+    const set = (el, x, ms, ease) => { el.style.transition = ms ? `transform ${ms}ms ${ease || "cubic-bezier(.2,.7,.2,1)"}, opacity ${ms}ms` : "none"; el.style.transform = x ? `translateX(${x}px)` : ""; };
     app.addEventListener("touchstart", (ev) => {
-      x0 = null;
-      if (ui.tab !== "train" || sheetOpen() || ev.touches.length !== 1) return;
+      st = null;
+      if (ui.tab !== "train" || sheetOpen() || ev.touches.length !== 1 || !block()) return;
       const t = ev.target;
-      // nie przejmujemy gestu z miejsc, które same przewijają się w bok, i z pól formularza
-      if (t.closest && t.closest(".weeks, .table-wrap, input, textarea, select, canvas")) return;
-      x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; t0 = Date.now();
+      if (t.closest && t.closest(".weeks, .table-wrap, input, textarea, select, canvas, .top")) return;
+      const el = pane(); if (!el) return;
+      st = { x0: ev.touches[0].clientX, y0: ev.touches[0].clientY, t0: Date.now(), mode: null, el, dx: 0 };
     }, { passive: true });
-    app.addEventListener("touchend", (ev) => {
-      if (x0 == null) return;
-      const p = ev.changedTouches[0], dx = p.clientX - x0, dy = p.clientY - y0;
-      x0 = null;
-      if (Date.now() - t0 > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
-      const b = block(); if (!b) return;
-      const ni = ui.wi + (dx < 0 ? 1 : -1);
-      if (ni < 0 || ni >= b.weeks.length) { toast(ni < 0 ? "To pierwszy tydzień bloku." : "To ostatni tydzień bloku."); return; }
-      ui.wi = ni; render();
-      app.classList.remove("swipe-l", "swipe-r"); void app.offsetWidth;
-      app.classList.add(dx < 0 ? "swipe-l" : "swipe-r");
-      const tab = document.querySelector(`.weeks [data-act="week"][data-i="${ni}"]`); if (tab) tab.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+    app.addEventListener("touchmove", (ev) => {
+      if (!st) return;
+      const p = ev.touches[0], dx = p.clientX - st.x0, dy = p.clientY - st.y0;
+      if (!st.mode) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        st.mode = Math.abs(dx) > Math.abs(dy) * 1.5 ? "h" : "v";
+        if (st.mode === "v") { st = null; return; }
+      }
+      const b = block(); const ni = ui.wi + (dx < 0 ? 1 : -1);
+      const edge = ni < 0 || ni >= b.weeks.length;
+      st.dx = edge ? dx * 0.3 : dx; // na krańcach bloku: opór
+      set(st.el, st.dx, 0);
     }, { passive: true });
+    const end = () => {
+      if (!st) return;
+      const s0 = st; st = null;
+      if (s0.mode !== "h") return;
+      const b = block(); const dir = s0.dx < 0 ? 1 : -1; const ni = ui.wi + dir;
+      const W = app.clientWidth || 360;
+      const fast = Math.abs(s0.dx) > 40 && Date.now() - s0.t0 < 300;
+      const go = ni >= 0 && ni < b.weeks.length && (Math.abs(s0.dx) > W * 0.22 || fast);
+      if (!go) {
+        set(s0.el, 0, 260);
+        if ((ni < 0 || ni >= b.weeks.length) && Math.abs(s0.dx) > 25) toast(ni < 0 ? "To pierwszy tydzień bloku." : "To ostatni tydzień bloku.");
+        return;
+      }
+      const out = reduce() ? 0 : 200;
+      set(s0.el, -dir * W, out, "cubic-bezier(.4,0,1,1)"); s0.el.style.opacity = "0.4";
+      setTimeout(() => {
+        ui.wi = ni; render();
+        const el = pane(); if (!el) return;
+        const tab = app.querySelector(`.weeks [data-act="week"][data-i="${ni}"]`); if (tab) tab.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+        if (reduce()) return;
+        set(el, dir * W * 0.6, 0); el.style.opacity = "0.4";
+        requestAnimationFrame(() => requestAnimationFrame(() => { set(el, 0, 320); el.style.opacity = "1"; }));
+      }, out);
+    };
+    app.addEventListener("touchend", end, { passive: true });
+    app.addEventListener("touchcancel", end, { passive: true });
   })();
   let rz = 0;
   window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (ui.tab === "progress") drawChart(); }, 150); });

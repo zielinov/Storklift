@@ -467,9 +467,6 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 .brand-card { display: grid; justify-items: center; gap: 0.5rem; padding: 1.25rem 1rem 1rem; background: #121316; border-color: #121316; }
 .brand-logo { width: min(15rem, 70vw); height: auto; display: block; }
 .brand-tag { font-size: 0.9375rem; font-weight: 600; color: #f8f9fa; opacity: 0.85; text-align: center; }
-/* zmiana tygodnia gestem: krótki wjazd z boku */
-@keyframes swipe-in-l { from { transform: translateX(28px); opacity: .35; } to { transform: none; opacity: 1; } }
-@keyframes swipe-in-r { from { transform: translateX(-28px); opacity: .35; } to { transform: none; opacity: 1; } }
-#app.swipe-l .stack { animation: swipe-in-l .18s ease-out; }
-#app.swipe-r .stack { animation: swipe-in-r .18s ease-out; }
-@media (prefers-reduced-motion: reduce) { #app.swipe-l .stack, #app.swipe-r .stack { animation: none; } }
+/* zmiana tygodnia gestem: plan jedzie za palcem; bez poziomego przewijania strony w trakcie animacji */
+.app, body { overflow-x: clip; }
+#app > .stack { touch-action: pan-y; }
