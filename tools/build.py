@@ -19,7 +19,7 @@ try:
 except Exception:
     n = 0
 import base64
-MASCOT = "data:image/jpeg;base64," + base64.b64encode(open(os.path.join(ROOT, "assets/mascot.jpg"), "rb").read()).decode()
+MASCOT = "data:image/png;base64," + base64.b64encode(open(os.path.join(ROOT, "assets/logo-small.png"), "rb").read()).decode()
 VERSION = f"0.{n} ({datetime.date.today().strftime('%d.%m.%Y')})"
 body = rd("src/template.html").replace("/*CSS*/", rd("src/style.css")).replace("/*ENGINE*/", rd("src/engine.js")).replace("/*STARTER*/", rd("src/starter.js")).replace("/*APP*/", rd("src/app.js").replace("/*VERSION*/", VERSION).replace("/*MASCOT*/", MASCOT))
 
@@ -30,7 +30,7 @@ wr("dist/dziennik-silowy.html", body)
 # 2. wersja instalowana (PWA) w katalogu głównym repozytorium
 wr("index.html", rd("src/pwa/head.html") + body + rd("src/pwa/tail.html"))
 shutil.copy(os.path.join(ROOT, "src/pwa/sw.js"), os.path.join(ROOT, "sw.js"))
-for f in ("icon-192.png", "icon-512.png", "apple-touch-icon.png"):
+for f in ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"):
     shutil.copy(os.path.join(ROOT, "assets", f), os.path.join(ROOT, f))
 # Android bierze kolor dolnego paska z manifestu, więc jeden manifest na kolor tła stylu (wspólne "id")
 for fname, color in [("manifest.webmanifest", "#eef1f5"), ("manifest-dark.webmanifest", "#0e1116"),
@@ -41,8 +41,9 @@ for fname, color in [("manifest.webmanifest", "#eef1f5"), ("manifest-dark.webman
             "start_url": "./", "scope": "./", "display": "standalone",
             "background_color": color, "theme_color": color,
             "icons": [
-                {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
-                {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+                {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
             ],
         }, fh, ensure_ascii=False, indent=1)
 print("zbudowano: dist/dziennik-silowy.html", len(body), "B; index.html", os.path.getsize(os.path.join(ROOT, "index.html")), "B")

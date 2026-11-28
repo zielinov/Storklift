@@ -16,7 +16,7 @@
     return withDow ? `${DOW[d.getDay()]} ${s}` : s;
   };
   const APP_VERSION = "/*VERSION*/"; // wstawia tools/build.py
-  const MASCOT = "/*MASCOT*/"; // bocian Storklift (data URI z assets/mascot.jpg, wstawia tools/build.py)
+  const MASCOT = "/*MASCOT*/"; // logo Storklift (data URI z assets/logo-small.png, wstawia tools/build.py)
   // formularz Google ze zgłoszeniami; aplikacja sama wpisuje wersję i telefon (pola formularza: entry.*)
   const FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdYoIdUca2_XnEIrDSl7LDxyV-Q-695s4n1idyAw5myLxcqww/viewform?usp=pp_url";
   const FEEDBACK_FIELDS = { kind: "entry.192964621", text: "entry.1015292479", version: "entry.1894809242", device: "entry.539277771", email: "entry.1785675001" };
@@ -611,11 +611,8 @@
     if (!p) {
       return `<div class="stack welcome">
         <div class="card brand-card">
-          <img class="brand-mascot" src="${MASCOT}" alt="Bocian Storklift" width="120" height="158">
-          <div class="brand-text">
-            <div class="brand-name">Storklift</div>
-            <div class="brand-tag">Don't be a stork. Never skip leg day.</div>
-          </div>
+          <img class="brand-logo" src="${MASCOT}" alt="Storklift">
+          <div class="brand-tag">Don't be a stork. Never skip leg day.</div>
         </div>
         <div class="card" style="display:grid;gap:10px">
           <div class="big" style="font-size:1.6rem;font-weight:800;line-height:1.15">Plan, ciężary i postęp w jednym miejscu.</div>
