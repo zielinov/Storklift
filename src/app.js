@@ -1184,7 +1184,7 @@
         <div class="stepper"><button data-act="repsStep" data-v="-1" aria-label="Mniej">−</button>
           <input class="input num" id="f-reps" inputmode="numeric" value="${reps0 ?? ""}" placeholder="powt.">
           <button data-act="repsStep" data-v="1" aria-label="Więcej">+</button></div></div>
-      <div class="field"><span>RPE ostatniej serii${tgtRpe ? ` · plan ${F(tgtRpe.min)}${tgtRpe.max !== tgtRpe.min ? "–" + F(tgtRpe.max) : ""}` : ""}</span>
+      <div class="field"><span>RPE ostatniej serii${needRpe(e) ? "" : ' <span class="muted small">(nieobowiązkowe)</span>'}${tgtRpe ? ` · plan ${F(tgtRpe.min)}${tgtRpe.max !== tgtRpe.min ? "–" + F(tgtRpe.max) : ""}` : ""}</span>
         <div class="chips" id="f-rpe">${rpes.map((v) => `<button data-act="rpeChip" data-v="${v}" aria-pressed="${rpe0 === v}" class="${tgtRpe && v >= tgtRpe.min && v <= tgtRpe.max ? "hint" : ""}">${F(v)}</button>`).join("")}</div></div>`}
       <label class="field"><span>Notatka</span><textarea class="input" id="f-note" rows="2" placeholder="Jak poszło?">${esc(e.log && e.log.note || "")}</textarea></label>
       ${(S.exercises[e.exId] || {}).bw ? "" : `<label class="check"><input type="checkbox" id="f-skip" ${e.skip ? "checked" : ""}> Nie licz tego wyniku do e1RM (np. słaby dzień, choroba, ból)</label>`}
@@ -1202,6 +1202,8 @@
   }
   // ---- zapis każdej serii (opcjonalny): wiersze wcześniejszych serii nad polami ostatniej serii
   const RPE_OPTS = [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+  // RPE ostatniej serii potrzebne tylko tam, gdzie z niego liczy się ciężar lub progresja (seria na RPE, progresja RPE)
+  const needRpe = (e) => e.type === "rpe" || !!(e.prog && e.prog.m === "rpe_step");
   const planSets = (e) => { const p = E.parseSets(e.sets); return p.max || p.min || 1; };
   const perSetMode = (e) => (S.settings.perSet && planSets(e) >= 2) || !!(e.log && Array.isArray(e.log.sets) && e.log.sets.length > 1);
   const setCount = (e) => (e.log && Array.isArray(e.log.sets) && e.log.sets.length > 1 ? e.log.sets.length : Math.min(10, planSets(e)));
@@ -1220,8 +1222,8 @@
     const saved = e.log && Array.isArray(e.log.sets) && e.log.sets.length > 1 ? e.log.sets : null;
     const n = setCount(e);
     const rows = saved || Array.from({ length: n }, (_, i) => ({ kg: kg0, reps: reps0, rpe: i === n - 1 ? rpe0 : null }));
-    return `<div class="field"><span>Serie <span class="muted small">(RPE wymagane w ostatniej, w pozostałych nieobowiązkowe)</span></span>
-        <div id="set-rows">${rows.map((st, i) => setRowHtml(i, st)).join("")}</div>
+    return `<div class="field"><span>Serie <span class="muted small">(${needRpe(e) ? "RPE wymagane w ostatniej serii" : "RPE nieobowiązkowe"})</span></span>
+        <div id="set-rows"${needRpe(e) ? " data-need" : ""}>${rows.map((st, i) => setRowHtml(i, st)).join("")}</div>
         <div class="plates" id="plates"></div>
         <div class="setlink"><button class="btn link" data-act="setAdd">+ seria</button><button class="btn link" data-act="setDel">− seria</button>${toggle}</div></div>`;
   }
@@ -2792,7 +2794,7 @@
       Store.touchBlock(c.b.id);
       closeSheet();
       const flag = flaggedEntries().get(c.e.id);
-      const noRpe = rpe == null && kg != null && kg > 0 && (c.e.type === "rpe" || c.e.rpe) && !(S.exercises[c.e.exId] || {}).bw;
+      const noRpe = rpe == null && kg != null && kg > 0 && needRpe(c.e) && !(S.exercises[c.e.exId] || {}).bw;
       const prAsk = kg > 0 && reps === 1 && !(S.exercises[c.e.exId] || {}).bw
         && (c.d.date || today()) >= E.addDays(today(), -45) && (E.baseTm(S, c.b.planId, c.e.exId) || (S.exercises[c.e.exId] || {}).comp)
         && (() => { const pr = bestSingle(c.e.exId, c.e.id); return !pr || kg > pr.kg; })();

@@ -14,7 +14,7 @@ state = {settings, exercises{id:{name,family,muscle,sec[],comp,max,bw,e1rmManual
 entry = {id, exId, sets, reps, type: rpe|pct_e1rm|pct_max|pct_top|kg, value, rpe, refEx?, prog{m,step}, note, kgMode?, kgPlan?, skip?, log{kg,reps,rpe,note,at}, sug, basis}
 
 ## Decyzje (nie zmieniaj bez pytania)
-- RPE obowiązkowe przy zapisie (komunikat, gdy brak).
+- RPE ostatniej serii wymagane (komunikat „bez RPE nie liczy się do e1RM”, wyróżnione pole) tylko przy seriach na RPE i progresji RPE (needRpe); przy %/kg nieobowiązkowe (decyzja Pawła 28.11.2026).
 - Widełki sugestii na RPE: ±1 RPE (gorszy/dobry dzień), w oknie zapisu pasek zakresu i „Dojście do ciężaru” (pusty gryf, równe skoki ok. 20% celu: min. 10 kg, max 25 kg wyciskanie / 40 kg przysiad i martwy, ostatnie ok. 93%; powtórzenia 5 › 3 › 2 › 1) dla pierwszej serii ćwiczenia w dniu.
 - Zaokrąglanie sugestii zawsze w dół do kroku (jak QUOTIENT w arkuszu trenera).
 - Pojęcia: Rekord = najcięższy single (dowolne RPE); e1RM = średnia z 2 ostatnich wiarygodnych sesji (RPE ≥ 6, ≤ 10 powt.), z wykrywaniem skoków >10%; Training max (TM) = baza do % ustawiana per plan (fallback: TM przy ćwiczeniu).
@@ -24,7 +24,7 @@ entry = {id, exId, sets, reps, type: rpe|pct_e1rm|pct_max|pct_top|kg, value, rpe
 - Podpowiedź kg z % TM przy seriach na RPE: usunięta (dublowała sugestię z e1RM).
 - XLSX: tygodnie poziomo, formuły tylko dla % TM i serii z top seta; sugestia i wynik w jednym polu (formatowanie warunkowe ISFORMULA).
 - Plik dla czatu z AI: Markdown, bez gotowego promptu.
-- Zapis każdej serii: opcja (settings.perSet, domyślnie wyłączona); w tym trybie wszystkie serie, łącznie z ostatnią, w jednakowych wierszach (kg × powt. · RPE), RPE ostatniej wyróżnione; duże pola ostatniej serii tylko w trybie „ostatnia seria”; log.kg/reps/rpe = ostatnia seria, log.sets = wszystkie serie; e1RM z najlepszej wiarygodnej serii.
+- Zapis każdej serii: opcja (settings.perSet, domyślnie wyłączona); w tym trybie wszystkie serie, łącznie z ostatnią, w jednakowych wierszach (kg × powt. · RPE), RPE ostatniej wyróżnione tylko gdy needRpe; zaznaczone pole wiersza bez obwódki po kliknięciu; duże pola ostatniej serii tylko w trybie „ostatnia seria”; log.kg/reps/rpe = ostatnia seria, log.sets = wszystkie serie; e1RM z najlepszej wiarygodnej serii.
 - Nazwy ćwiczeń po angielsku, pełnymi słowami.
 - Nowa osoba: ekran powitalny (gotowy plan / własny plan / kopia), biblioteka startowa (src/starter.js). Katalog: zaczynający — 5×5 FBW A/B, GZCLP, 5/3/1 dla początkujących (stały ciężar / % TM, bez RPE); trenujący dłużej — 5/3/1 BBB, trójbój na RPE 3 i 4 dni. Ciężary startowe z „ciężaru na 5 powt. z 2 w zapasie”: liniowe 85% (puste = gryf, martwy 40), 5/3/1 TM = 90% szac. 1RM, RPE → ręczny e1RM. Plany liniowe: tylko tydzień 1, kolejne przez „+ tydzień” (progresja z wyników). Bez podziału na płeć.
 - Import arkuszy (lista treningów → „+ Z arkusza”, ekran powitalny): XLSX/CSV czytane w przeglądarce (unzip + DecompressionStream). Formaty: eksport z aplikacji (zakładka TM + bloki; odtwarza plan, wyniki, TM; progresje nie są w arkuszu, „@ RPE x” wraca jako typ RPE) i szablon (kolumny Tydzień, Dzień, Ćwiczenie, Serie, Powtórzenia, Intensywność, Notatka; intensywność: „80 kg”, „RPE 8”, „75%”/„75% TM”, „70% e1RM”, „-10%”). Zawsze jako nowy trening. Dowolny inny arkusz: jeszcze nie (wymaga AI).
