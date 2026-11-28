@@ -85,6 +85,21 @@ ok(E.parseReps("6.2").kind === "list", "6.2 to lista powtórzeń");
   ok(E.entryE1rm({ ...e, log: { kg: 100, reps: 5, rpe: 7 } }).kg === 100, "bez serii: jak dawniej, ostatnia seria");
 }
 
+// ciężar dowolny z progresją: liczony na bieżąco z ostatniego wyniku (tygodnie utworzone z góry)
+{
+  const mk = (id, date, log, prog) => ({ id, exId: "lat", sets: "3", reps: "10", type: "kg", value: null, rpe: "8", prog: prog || { m: "linear", step: 2.5 }, log });
+  const w1 = { date: "2026-11-02", entries: [mk("a", "2026-11-02", { kg: 66, reps: 10, rpe: 8, at: "2026-11-02" })] };
+  const w2 = { date: "2026-11-20", entries: [mk("b", "2026-11-20", null)] };
+  const st = { settings: {}, plans: [], exercises: { lat: { id: "lat" } }, blocks: [{ id: "B", weeks: [{ days: [w1] }, { days: [w2] }] }] };
+  const x = E.suggest(st, { b: st.blocks[0], wi: 1, d: w2, di: 0, e: w2.entries[0] });
+  ok(x && x.kg === 68.5 && x.src === "prog" && x.basis === 66, "progresja na bieżąco: 66 → 68,5");
+  w1.entries[0].log = { kg: 66, reps: 8, rpe: 9.5, at: "2026-11-02" };
+  ok(E.suggest(st, { b: st.blocks[0], wi: 1, d: w2, di: 0, e: w2.entries[0] }).kg === 66, "niewykonane: ten sam ciężar");
+  ok(E.suggest(st, { b: st.blocks[0], wi: 1, d: w2, di: 0, e: { ...w2.entries[0], prog: { m: "none", step: 0 } } }) === null, "bez progresji: brak sugestii");
+  ok(E.suggest(st, { b: st.blocks[0], wi: 1, d: w2, di: 0, e: { ...w2.entries[0], value: 70 } }).kg === 70, "ciężar z planu ma pierwszeństwo");
+  ok(E.lastLogBefore(st, "lat", "2026-11-20").log.kg === 66, "ostatni wynik przed datą");
+}
+
 // --- kalkulator talerzy
 ok(JSON.stringify(E.plates(142.5)) === JSON.stringify([25, 25, 10, 1.25]), "talerze 142,5 kg");
 

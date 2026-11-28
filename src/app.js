@@ -676,6 +676,8 @@
     </section>`;
   }
 
+  const lastKgText = (exId, log) => log.kgText ? esc(log.kgText) : num0(log.kg) ? `${F(log.kg, 2)} kg` : (S.exercises[exId] || {}).bw ? "masa ciała" : "—";
+  const num0 = (v) => v != null && Number(v) > 0;
   function viewEntry(b, wi, d, di, e, ei, flags) {
     let right = "";
     if (e.log) {
@@ -694,8 +696,13 @@
       right = `<div class="res"><span class="res-kg num">${kgTxt}</span><span class="res-sub">${parts.join(" · ")}</span>${pill}</div>`;
     } else {
       const s = E.suggest(S, { b, wi, d, di, e });
-      if (s && s.kg != null) right = `<div class="res"><span class="res-kg sug num">${s.src === "manual" || s.src === "kg" ? "" : "≈ "}${F(s.kg, 2)} kg</span>${s.lo != null && s.lo !== s.hi ? `<span class="res-sub">${F(s.lo, 2)}–${F(s.hi, 2)}</span>` : ""}</div>`;
-      else right = `<div class="res"><span class="res-kg none">dobierz ciężar</span></div>`;
+      if (s && s.kg != null) right = `<div class="res"><span class="res-kg sug num">${s.src === "manual" || s.src === "kg" || s.src === "prog" ? "" : "≈ "}${F(s.kg, 2)} kg</span>${s.src === "prog" ? `<span class="res-sub">ostatnio ${F(s.basis, 2)} kg</span>` : s.lo != null && s.lo !== s.hi ? `<span class="res-sub">${F(s.lo, 2)}–${F(s.hi, 2)}</span>` : ""}</div>`;
+      else {
+        // bez sugestii (np. ciężar dowolny @ RPE): ostatni wynik tego ćwiczenia
+        const last = E.lastLogBefore(S, e.exId, d.date, e.id);
+        right = last ? `<div class="res"><span class="res-sub">ostatnio</span><span class="res-kg last num">${lastKgText(e.exId, last.log)}</span><span class="res-sub">${[last.log.reps != null ? last.log.reps + " powt." : "", last.log.rpe != null ? "RPE " + F(last.log.rpe) : ""].filter(Boolean).join(" · ")}</span></div>`
+          : `<div class="res"><span class="res-kg none">dobierz ciężar</span></div>`;
+      }
     }
     const note = e.log && e.log.note ? `<div class="note-line">„${esc(e.log.note)}”</div>` : e.note ? `<div class="note-line">${esc(e.note)}</div>` : "";
     return `<button class="entry" data-act="log" ${refAttr(b, wi, di, ei)}>
@@ -1140,7 +1147,7 @@
         <div class="label">${sug.src === "frozen" ? "Sugestia z dnia zapisu" : "Sugestia"}</div>
         <div><span class="k num">${F(sug.kg, 2)} kg</span></div>
         ${rangeHtml(sug)}
-        <div class="small muted">${sug.src === "pct_max" ? `z TM ${F(sug.basis, 2)} kg${sug.refEx && S.exercises[sug.refEx] ? " (" + esc(exName(sug.refEx)) + ")" : ""}` : sug.src === "pct_top" ? `z top seta ${F(sug.basis, 2)} kg` : sug.src === "manual" ? "wpisany ręcznie" : sug.basis ? `z e1RM ${F(sug.basis)} kg${sug.manual ? " (wpisany ręcznie przy ćwiczeniu)" : sug.low ? " (mało pewny — serie z niskim RPE)" : ""}` : sug.src === "kg" ? "ciężar z planu" : ""}</div>
+        <div class="small muted">${sug.src === "pct_max" ? `z TM ${F(sug.basis, 2)} kg${sug.refEx && S.exercises[sug.refEx] ? " (" + esc(exName(sug.refEx)) + ")" : ""}` : sug.src === "pct_top" ? `z top seta ${F(sug.basis, 2)} kg` : sug.src === "manual" ? "wpisany ręcznie" : sug.src === "prog" ? `z ostatniego wyniku (${esc(F(sug.basis, 2))} kg, ${esc(fmtDate(sug.last.date))}): ${esc(sug.why)}` : sug.basis ? `z e1RM ${F(sug.basis)} kg${sug.manual ? " (wpisany ręcznie przy ćwiczeniu)" : sug.low ? " (mało pewny — serie z niskim RPE)" : ""}` : sug.src === "kg" ? "ciężar z planu" : ""}</div>
         ${workUpHtml(c, sug)}
       </div>` : sug && sug.note ? `<div class="banner info">Brak sugestii: ${esc(sug.note)}. ${sug.note === "brak TM" ? "Wpisz Training max: zakładka Ćwiczenia → Training max (TM)." : sug.src === "pct_top" ? "Pojawi się po ustaleniu ciężaru top seta (wyżej w tym dniu)." : "Pojawi się po pierwszym zapisanym wyniku z RPE."}</div>` : "";
     const manualKg = e.kgMode === "manual";
@@ -1340,6 +1347,7 @@
     // do pytania o kolejne tygodnie: które to wystąpienie starego ćwiczenia w tym dniu
     const oldEx = isNew ? null : entry.exId;
     const slot = isNew ? -1 : c.d.entries.filter((x) => x.exId === oldEx).indexOf(entry);
+    const before = isNew ? null : { exId: entry.exId, sets: entry.sets, reps: entry.reps, type: entry.type, value: entry.value, rpe: entry.rpe, prog: { ...(entry.prog || { m: "none", step: 0 }) }, refEx: entry.refEx };
     entry.exId = exId;
     entry.sets = $("#e-sets").value.trim() || null;
     entry.reps = $("#e-reps").value.trim() || null;
@@ -1353,43 +1361,66 @@
     S.exercises[exId] && (S.exercises[exId].used = true);
     Store.touchBlock(c.b.id);
     closeSheet();
-    toast(isNew ? "Dodano do planu." : "Plan zapisany.");
-    if (!isNew && oldEx && oldEx !== exId) askPropagate(c, oldEx, exId, slot);
+    if (isNew || !askPropagate(c, before, entry, slot)) toast(isNew ? "Dodano do planu." : "Plan zapisany.");
   }
-  // ---- zmiana ćwiczenia: zapytaj, czy zmienić też w kolejnych tygodniach bloku
+  // ---- zmiana wpisu: zapytaj, czy zmienić też w kolejnych tygodniach bloku (to samo miejsce w tym dniu)
+  // przenosimy: ćwiczenie, serie, powtórzenia, docelowe RPE, progresję, a typ intensywności z wartością tylko przy zmianie typu
+  // (sama wartość RPE / % zwykle rośnie z tygodnia na tydzień według planu, więc jej nie nadpisujemy)
   let propagateCtx = null;
-  function askPropagate(c, oldEx, newEx, slot) {
+  const progText = (p) => !p || p.m === "none" ? "bez progresji" : `${E.PROG_LABEL[p.m] || p.m}${p.step ? ` (${p.m === "rpe_step" ? "+" + F(p.step) + " RPE" : p.m === "pct_step" ? "+" + F(p.step) + "%" : "+" + F(p.step, 2) + " kg"})` : ""}`;
+  function entryChanges(before, after) {
+    const ch = [];
+    if (before.exId !== after.exId) ch.push({ k: "exId", t: `ćwiczenie: ${esc(exName(before.exId))} → <b>${esc(exName(after.exId))}</b>` });
+    if (String(before.sets ?? "") !== String(after.sets ?? "") || String(before.reps ?? "") !== String(after.reps ?? "")) ch.push({ k: "setsreps", t: `serie × powtórzenia: ${esc(before.sets || "?")} × ${esc(before.reps || "?")} → <b>${esc(after.sets || "?")} × ${esc(after.reps || "?")}</b>` });
+    if (before.type !== after.type) ch.push({ k: "type", t: `intensywność: ${esc(TYPE_LABEL[before.type] || before.type)} → <b>${esc(TYPE_LABEL[after.type] || after.type)}</b>` });
+    if (String(before.rpe ?? "") !== String(after.rpe ?? "")) ch.push({ k: "rpe", t: `docelowe RPE: ${esc(before.rpe || "brak")} → <b>${esc(after.rpe || "brak")}</b>` });
+    const bp = before.prog || {}, ap = after.prog || {};
+    if ((bp.m || "none") !== (ap.m || "none") || Number(bp.step || 0) !== Number(ap.step || 0)) ch.push({ k: "prog", t: `progresja: ${esc(progText(bp))} → <b>${esc(progText(ap))}</b>` });
+    return ch;
+  }
+  function askPropagate(c, before, after, slot) {
+    const changes = entryChanges(before, after);
+    if (!changes.length) return false;
     const targets = [];
     let logged = 0;
     for (let wi = c.wi + 1; wi < c.b.weeks.length; wi++) {
       const d = c.b.weeks[wi].days[c.di]; if (!d) continue;
-      const t = d.entries.filter((x) => x.exId === oldEx)[slot];
+      const t = d.entries.filter((x) => x.exId === before.exId)[slot];
       if (!t) continue;
       if (t.log) { logged++; continue; }
       targets.push({ wi, id: t.id });
     }
-    if (!targets.length) return;
-    propagateCtx = { bId: c.b.id, di: c.di, newEx, targets };
+    if (!targets.length) return false;
+    propagateCtx = { bId: c.b.id, di: c.di, keys: changes.map((x) => x.k), src: { exId: after.exId, sets: after.sets, reps: after.reps, type: after.type, value: after.value, rpe: after.rpe, prog: { ...(after.prog || {}) }, refEx: after.refEx }, targets };
     const weeks = targets.map((t) => "T" + (t.wi + 1)).join(", ");
-    openSheet(`<div><h3>Zmienić też w kolejnych tygodniach?</h3><div class="sub">${esc(c.b.name)} · ${esc(c.d.name)}</div></div>
-      <p style="margin:0">Zmieniłeś <b>${esc(exName(oldEx))}</b> na <b>${esc(exName(newEx))}</b> w tygodniu ${c.wi + 1}. W tym samym miejscu planu w kolejnych tygodniach (${weeks}) jest nadal ${esc(exName(oldEx))}.</p>
-      <p class="small muted" style="margin:0">Zmieni się tylko ćwiczenie. Serie, powtórzenia i intensywność w tamtych tygodniach zostaną, jak są.${logged ? ` Pominę ${logged} ${logged === 1 ? "serię, która ma" : "serie, które mają"} już zapisany wynik.` : ""}</p>
+    openSheet(`<div><h3>Zmienić też w kolejnych tygodniach?</h3><div class="sub">${esc(c.b.name)} · ${esc(c.d.name)} · ${esc(exName(before.exId))}</div></div>
+      <p style="margin:0">W tygodniu ${c.wi + 1} zmieniłeś:</p>
+      <ul style="margin:0;padding-left:1.2rem">${changes.map((x) => `<li>${x.t}</li>`).join("")}</ul>
+      <p class="small muted" style="margin:0">To samo miejsce planu jest w tygodniach ${weeks}. Zmienią się tylko rzeczy z listy wyżej${changes.some((x) => x.k === "type") ? "" : " — np. zaplanowane RPE czy procent w tamtych tygodniach zostaną, jak są"}.${logged ? ` Pominę ${logged} ${logged === 1 ? "serię, która ma" : "serie, które mają"} już zapisany wynik.` : ""}</p>
       <div class="btn-row"><button class="btn primary" data-act="applyPropagate">Tak, zmień w ${targets.length} ${targets.length === 1 ? "tygodniu" : "tygodniach"}</button></div>
       <div class="btn-row"><button class="btn" data-act="closeSheet">Nie, tylko ten tydzień</button></div>`);
+    return true;
   }
   function applyPropagate() {
     const pc = propagateCtx; propagateCtx = null; if (!pc) return;
     const b = S.blocks.find((x) => x.id === pc.bId); if (!b) return;
+    const src = pc.src, has = (k) => pc.keys.includes(k);
     let n = 0;
     for (const t of pc.targets) {
       const d = b.weeks[t.wi] && b.weeks[t.wi].days[pc.di];
       const e = d && d.entries.find((x) => x.id === t.id);
       if (!e || e.log) continue;
-      e.exId = pc.newEx; if (e.refEx === pc.newEx) delete e.refEx; delete e.sug; delete e.basis; n++;
+      if (has("exId")) { e.exId = src.exId; if (e.refEx === src.exId) delete e.refEx; }
+      if (has("setsreps")) { e.sets = src.sets; e.reps = src.reps; }
+      if (has("type")) { e.type = src.type; e.value = src.value; if (src.refEx) e.refEx = src.refEx; else delete e.refEx; }
+      if (has("rpe")) e.rpe = src.rpe;
+      if (has("prog")) e.prog = { ...src.prog };
+      delete e.sug; delete e.basis; n++;
     }
     Store.touchBlock(b.id); closeSheet();
     toast(`Zmieniono w ${n} ${n === 1 ? "tygodniu" : "tygodniach"}.`);
   }
+
 
   // ---- ćwiczenie w bibliotece
   // pytanie o datę treningu: tylko przy pierwszym wyniku w dniu, gdy to najbliższy niezrobiony trening

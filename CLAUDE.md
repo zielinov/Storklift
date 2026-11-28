@@ -19,7 +19,8 @@ entry = {id, exId, sets, reps, type: rpe|pct_e1rm|pct_max|pct_top|kg, value, rpe
 - Zaokrąglanie sugestii zawsze w dół do kroku (jak QUOTIENT w arkuszu trenera).
 - Pojęcia: Rekord = najcięższy single (dowolne RPE); e1RM = średnia z 2 ostatnich wiarygodnych sesji (RPE ≥ 6, ≤ 10 powt.), z wykrywaniem skoków >10%; Training max (TM) = baza do % ustawiana per plan (fallback: TM przy ćwiczeniu).
 - „Nie licz do e1RM” (skip) dla słabych dni; ręczny e1RM puszcza po pierwszym wyniku nowszym niż `after`.
-- Seria z dowolnym ciężarem i docelowym RPE wyświetla się jako „@ RPE x”.
+- Seria z dowolnym ciężarem i docelowym RPE wyświetla się jako „@ RPE x”. Bez sugestii z e1RM; w wierszu planu pokazuje się ostatni wynik ćwiczenia („ostatnio 66 kg”). Z progresją liniową/double sugestia liczona na bieżąco z ostatniego wyniku (E.suggest src "prog"), więc działa też w tygodniach utworzonych z góry; ciężar wpisany w planie ma pierwszeństwo.
+- Edycja wpisu: pytanie „Zmienić też w kolejnych tygodniach?” przy zmianie ćwiczenia, serii/powtórzeń, docelowego RPE, progresji lub typu intensywności (to samo miejsce w dniu, bez wpisów z wynikiem). Sama wartość RPE/% nie jest przenoszona (fale planu).
 - Podpowiedź kg z % TM przy seriach na RPE: usunięta (dublowała sugestię z e1RM).
 - XLSX: tygodnie poziomo, formuły tylko dla % TM i serii z top seta; sugestia i wynik w jednym polu (formatowanie warunkowe ISFORMULA).
 - Plik dla czatu z AI: Markdown, bez gotowego promptu.

@@ -208,6 +208,19 @@ const Engine = (() => {
     return cur;
   }
 
+  /** Ostatni zapisany wynik ćwiczenia przed datą (z dowolnego bloku). */
+  function lastLogBefore(state, exId, beforeDate, excludeId) {
+    const before = beforeDate || "9999";
+    let best = null;
+    for (const b of state.blocks || []) for (const w of b.weeks || []) for (const d of w.days || []) for (const x of d.entries || []) {
+      if (x.exId !== exId || !x.log || x.id === excludeId) continue;
+      const date = x.log.at || d.date || "";
+      if (date >= before) continue;
+      if (!best || date > best.date) best = { log: x.log, date, entry: x };
+    }
+    return best;
+  }
+
   // ---------- Sugestia ciężaru ----------
   /**
    * Sugerowany ciężar dla wpisu w planie.
@@ -225,8 +238,18 @@ const Engine = (() => {
     // Ciężar wpisany ręcznie przy tym wpisie (zamiast liczonego z planu)
     if (e.kgMode === "manual") return num(e.kgPlan) != null ? { kg: num(e.kgPlan), src: "manual" } : null;
     if (e.type === "kg") {
-      if (val == null) return null;
-      return { kg: val, src: "kg" };
+      if (val != null) return { kg: val, src: "kg" };
+      // ciężar dowolny z progresją (liniowa / double): liczona na bieżąco z ostatniego wyniku tego ćwiczenia,
+      // więc działa też w tygodniach utworzonych z góry (zanim progresję ustawiono)
+      const pm = e.prog && e.prog.m;
+      if (!e.log && (pm === "linear" || pm === "double")) {
+        const last = lastLogBefore(state, e.exId, d && d.date, e.id);
+        if (last && num(last.log.kg) != null) {
+          const r = progressEntry({ ...e, value: null, log: last.log }, settings);
+          if (r.entry.value != null) return { kg: r.entry.value, src: "prog", basis: num(last.log.kg), why: r.why, last: { ...last.log, date: last.date } };
+        }
+      }
+      return null;
     }
     if (e.type === "pct_top") {
       // X% mniej niż top set tego samego ćwiczenia, który stoi wcześniej w dniu
@@ -450,7 +473,7 @@ const Engine = (() => {
     SEQ, DEFAULT_SETTINGS, PROG_LABEL,
     rpePct, roundTo, baseTm, parseReps, parseSets, parseRpe, targetReps,
     entryE1rm, analyze, currentE1rm, suggest, evaluate,
-    progOptions, progressEntry, nextWeek, copyWeek, addDays,
+    progOptions, progressEntry, nextWeek, copyWeek, addDays, lastLogBefore,
     weeklyByFamily, plates, fmt, uid, normalize, dayKey,
   };
 })();
