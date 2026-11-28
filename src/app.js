@@ -860,7 +860,11 @@
     };
     svg.addEventListener("pointermove", (ev) => show(ev.clientX));
     svg.addEventListener("pointerdown", (ev) => show(ev.clientX));
-    svg.addEventListener("pointerleave", () => { tip.hidden = true; xh.setAttribute("visibility", "hidden"); });
+    // palcem: dymek zostaje po puszczeniu (chowa go dotknięcie poza wykresem); myszą: znika po zjechaniu z wykresu
+    svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType !== "mouse") return; tip.hidden = true; xh.setAttribute("visibility", "hidden"); });
+    // przytrzymanie palca nie może zaznaczać tekstu ani otwierać menu / wyszukiwania przeglądarki
+    svg.addEventListener("contextmenu", (ev) => ev.preventDefault());
+    svg.addEventListener("selectstart", (ev) => ev.preventDefault());
   }
   function niceStep(raw) {
     const p = 10 ** Math.floor(Math.log10(Math.max(raw, 0.1)));
@@ -3013,6 +3017,12 @@
       }
     });
   })();
+  // dymek wykresu: chowa się po dotknięciu poza wykresem
+  document.addEventListener("pointerdown", (ev) => {
+    if (ev.target.closest && ev.target.closest("#chart")) return;
+    const t = $("#tip"); if (t) t.hidden = true;
+    const xh = $("#xh"); if (xh) xh.setAttribute("visibility", "hidden");
+  });
   let rz = 0;
   window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (ui.tab === "progress") drawChart(); }, 150); });
 
