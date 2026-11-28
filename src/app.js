@@ -2939,6 +2939,32 @@
     }
   });
   document.addEventListener("toggle", (ev) => { if (ev.target && ev.target.id === "mus-card") ui.musOpen = ev.target.open; }, true);
+  // przesunięcie palcem w bok na zakładce Trening: poprzedni / następny tydzień bloku
+  (() => {
+    let x0 = null, y0 = 0, t0 = 0;
+    const app = document.getElementById("app");
+    app.addEventListener("touchstart", (ev) => {
+      x0 = null;
+      if (ui.tab !== "train" || sheetOpen() || ev.touches.length !== 1) return;
+      const t = ev.target;
+      // nie przejmujemy gestu z miejsc, które same przewijają się w bok, i z pól formularza
+      if (t.closest && t.closest(".weeks, .table-wrap, input, textarea, select, canvas")) return;
+      x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; t0 = Date.now();
+    }, { passive: true });
+    app.addEventListener("touchend", (ev) => {
+      if (x0 == null) return;
+      const p = ev.changedTouches[0], dx = p.clientX - x0, dy = p.clientY - y0;
+      x0 = null;
+      if (Date.now() - t0 > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+      const b = block(); if (!b) return;
+      const ni = ui.wi + (dx < 0 ? 1 : -1);
+      if (ni < 0 || ni >= b.weeks.length) { toast(ni < 0 ? "To pierwszy tydzień bloku." : "To ostatni tydzień bloku."); return; }
+      ui.wi = ni; render();
+      app.classList.remove("swipe-l", "swipe-r"); void app.offsetWidth;
+      app.classList.add(dx < 0 ? "swipe-l" : "swipe-r");
+      const tab = document.querySelector(`.weeks [data-act="week"][data-i="${ni}"]`); if (tab) tab.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+    }, { passive: true });
+  })();
   let rz = 0;
   window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (ui.tab === "progress") drawChart(); }, 150); });
 
