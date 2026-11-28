@@ -16,6 +16,7 @@
     return withDow ? `${DOW[d.getDay()]} ${s}` : s;
   };
   const APP_VERSION = "/*VERSION*/"; // wstawia tools/build.py
+  const MASCOT = "/*MASCOT*/"; // bocian Storklift (data URI z assets/mascot.jpg, wstawia tools/build.py)
   // formularz Google ze zgłoszeniami; aplikacja sama wpisuje wersję i telefon (pola formularza: entry.*)
   const FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdYoIdUca2_XnEIrDSl7LDxyV-Q-695s4n1idyAw5myLxcqww/viewform?usp=pp_url";
   const FEEDBACK_FIELDS = { kind: "entry.192964621", text: "entry.1015292479", version: "entry.1894809242", device: "entry.539277771", email: "entry.1785675001" };
@@ -609,8 +610,14 @@
     const p = plan();
     if (!p) {
       return `<div class="stack welcome">
+        <div class="card brand-card">
+          <img class="brand-mascot" src="${MASCOT}" alt="Bocian Storklift" width="120" height="158">
+          <div class="brand-text">
+            <div class="brand-name">Storklift</div>
+            <div class="brand-tag">Don't be a stork. Never skip leg day.</div>
+          </div>
+        </div>
         <div class="card" style="display:grid;gap:10px">
-          <div class="label">Dziennik Siłowy</div>
           <div class="big" style="font-size:1.6rem;font-weight:800;line-height:1.15">Plan, ciężary i postęp w jednym miejscu.</div>
           <p class="muted" style="margin:0">Wybierz gotowy plan albo wpisz swój. Zapisujesz, co zrobiłeś, a aplikacja podpowiada ciężary na kolejne treningi i pokazuje, jak rośnie Twoja siła.</p>
         </div>
@@ -990,7 +997,7 @@
         <p class="small muted" style="margin:0">Plik JSON z całym planem, wynikami i ćwiczeniami. Przyda się też przy przenosinach do przyszłej aplikacji na telefon.</p>
         <div class="btn-row"><button class="btn" data-act="exportJson">Pobierz kopię</button><button class="btn" data-act="importJson">Wczytaj kopię</button></div></div>
       <div class="card" style="display:grid;gap:10px"><div class="label">O aplikacji</div>
-        <p class="small" style="margin:0">Dziennik treningu siłowego dla trójboistów: prowadzisz plan od trenera (RPE, % Training maxa, serie z top seta), a aplikacja podpowiada ciężary i liczy e1RM.</p>
+        <p class="small" style="margin:0"><b>Storklift</b> — dziennik treningu siłowego dla trójboistów: prowadzisz plan od trenera (RPE, % Training maxa, serie z top seta), a aplikacja podpowiada ciężary i liczy e1RM.</p>
         <p class="small muted" style="margin:0">${Store.mode === "cloud" ? "W tej wersji dane są na Twoim koncie Claude." : Acct.on() ? "Dane są w tym telefonie i na Twoim koncie (serwer Supabase w UE). Widzisz je tylko Ty." : "Bez logowania Twoje dane nie opuszczają tego urządzenia, dlatego rób kopie zapasowe albo załóż konto."} Aplikacja nie zastępuje trenera ani lekarza — ciężary to podpowiedzi, a decyzja na treningu należy do Ciebie.</p>
         <p class="small muted" style="margin:0">Wersja ${esc(APP_VERSION)}</p>
         ${FEEDBACK_URL ? `<div class="btn-row"><button class="btn primary" data-act="feedback">Zgłoś błąd albo pomysł</button></div>` : ""}</div>
@@ -1963,7 +1970,7 @@
         }
       }
       y += 30 * k;
-      font(600, 26, fB); y += 26 * k; text("Dziennik Siłowy", W - P, y, col.mu, "right");
+      font(600, 26, fB); y += 26 * k; text("Storklift", W - P, y, col.mu, "right");
       return y + P * 0.75;
     };
     const cv = document.createElement("canvas");
@@ -2303,7 +2310,7 @@
     const cell = (t) => String(t ?? "").replace(/\|/g, "/").replace(/\n/g, " ");
     const rx = (e) => intensityText(e) || "ciężar dobierany";
     const o = [];
-    o.push(`# ${p.name} — plan i wyniki`, ``, `Eksport z aplikacji Dziennik Siłowy, ${fd(today())}.`, ``);
+    o.push(`# ${p.name} — plan i wyniki`, ``, `Eksport z aplikacji Storklift, ${fd(today())}.`, ``);
     o.push(`## Jak czytać`,
       `- **Plan**: serie × powtórzenia i intensywność: \`@ RPE x\` (cel RPE ostatniej serii), \`% TM\` (procent Training maxa; w nawiasie ćwiczenie, od którego liczony), \`% e1RM\`, \`−x% z top seta\` (seria zejściowa lżejsza o x% od top seta).`,
       `- **Sugestia**: ciężar wyliczony przez aplikację (z e1RM dla RPE, z TM dla %), zaokrąglony w dół do ${F(S.settings.step || 2.5, 2)} kg.`,

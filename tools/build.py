@@ -18,8 +18,10 @@ try:
     n = int(subprocess.check_output(["git", "-C", ROOT, "rev-list", "--count", "HEAD"], text=True).strip()) + 1
 except Exception:
     n = 0
+import base64
+MASCOT = "data:image/jpeg;base64," + base64.b64encode(open(os.path.join(ROOT, "assets/mascot.jpg"), "rb").read()).decode()
 VERSION = f"0.{n} ({datetime.date.today().strftime('%d.%m.%Y')})"
-body = rd("src/template.html").replace("/*CSS*/", rd("src/style.css")).replace("/*ENGINE*/", rd("src/engine.js")).replace("/*STARTER*/", rd("src/starter.js")).replace("/*APP*/", rd("src/app.js").replace("/*VERSION*/", VERSION))
+body = rd("src/template.html").replace("/*CSS*/", rd("src/style.css")).replace("/*ENGINE*/", rd("src/engine.js")).replace("/*STARTER*/", rd("src/starter.js")).replace("/*APP*/", rd("src/app.js").replace("/*VERSION*/", VERSION).replace("/*MASCOT*/", MASCOT))
 
 # 1. artefakt w Claude
 os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
@@ -35,7 +37,7 @@ for fname, color in [("manifest.webmanifest", "#eef1f5"), ("manifest-dark.webman
                      ("manifest-pomost.webmanifest", "#0a0a0b"), ("manifest-notes.webmanifest", "#f2f3ee")]:
     with open(os.path.join(ROOT, fname), "w", encoding="utf8") as fh:
         json.dump({
-            "id": "./", "name": "Dziennik Siłowy", "short_name": "Dziennik", "lang": "pl",
+            "id": "./", "name": "Storklift", "short_name": "Storklift", "lang": "pl",
             "start_url": "./", "scope": "./", "display": "standalone",
             "background_color": color, "theme_color": color,
             "icons": [
