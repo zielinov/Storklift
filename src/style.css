@@ -473,3 +473,5 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 /* wykres postępu: przytrzymanie palca pokazuje wynik, bez zaznaczania tekstu i „Dotknij, aby wyszukać” */
 #chart, #chart svg, .chart-tip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #chart svg { touch-action: pan-y; }
+/* zapis każdej serii: ostatnia seria w tym samym wierszu co poprzednie; jej RPE wymagane, więc pole wyróżnione */
+.setrow.last .s-rpe { border-color: var(--accent); }

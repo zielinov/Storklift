@@ -1173,8 +1173,8 @@
       <div><h3>${esc(exName(e.exId))}</h3><div class="sub">${esc(b.name)} · T${wi + 1} · ${esc(d.name)} · <b>${rxText(e)}</b> ${rxSub(e)}</div>${prevHtml}</div>
       ${e.note ? `<div class="banner info">${esc(e.note)}</div>` : ""}
       ${srcHtml}${sugHtml}${flagHtml}
-      ${setsHtml(e, kg0, reps0)}
-      <div class="field"><span>Ciężar ${perSetMode(e) ? `serii ${setCount(e)} (ostatniej)` : "ostatniej serii"} (kg)</span>
+      ${setsHtml(e, kg0, reps0, rpe0)}
+      ${perSetMode(e) ? "" : `<div class="field"><span>Ciężar ostatniej serii (kg)</span>
         <div class="stepper"><button data-act="kgStep" data-v="-${S.settings.step}" aria-label="Mniej">−</button>
           <input class="input num" id="f-kg" inputmode="decimal" value="${kg0 != null ? F(kg0, 2) : ""}" placeholder="kg" autofocus>
           <button data-act="kgStep" data-v="${S.settings.step}" aria-label="Więcej">+</button></div>
@@ -1185,7 +1185,7 @@
           <input class="input num" id="f-reps" inputmode="numeric" value="${reps0 ?? ""}" placeholder="powt.">
           <button data-act="repsStep" data-v="1" aria-label="Więcej">+</button></div></div>
       <div class="field"><span>RPE ostatniej serii${tgtRpe ? ` · plan ${F(tgtRpe.min)}${tgtRpe.max !== tgtRpe.min ? "–" + F(tgtRpe.max) : ""}` : ""}</span>
-        <div class="chips" id="f-rpe">${rpes.map((v) => `<button data-act="rpeChip" data-v="${v}" aria-pressed="${rpe0 === v}" class="${tgtRpe && v >= tgtRpe.min && v <= tgtRpe.max ? "hint" : ""}">${F(v)}</button>`).join("")}</div></div>
+        <div class="chips" id="f-rpe">${rpes.map((v) => `<button data-act="rpeChip" data-v="${v}" aria-pressed="${rpe0 === v}" class="${tgtRpe && v >= tgtRpe.min && v <= tgtRpe.max ? "hint" : ""}">${F(v)}</button>`).join("")}</div></div>`}
       <label class="field"><span>Notatka</span><textarea class="input" id="f-note" rows="2" placeholder="Jak poszło?">${esc(e.log && e.log.note || "")}</textarea></label>
       ${(S.exercises[e.exId] || {}).bw ? "" : `<label class="check"><input type="checkbox" id="f-skip" ${e.skip ? "checked" : ""}> Nie licz tego wyniku do e1RM (np. słaby dzień, choroba, ból)</label>`}
       <div class="btn-row"><button class="btn primary" data-act="saveLog" ${refAttr(b, wi, di, ref.e)}>Zapisz wynik</button></div>
@@ -1193,7 +1193,10 @@
     `, {
       replace: !!replace,
       mount(root) {
-        $("#f-kg", root).addEventListener("input", () => { const v = parseNum($("#f-kg").value); $("#plates").innerHTML = platesHtml(v ? E.plates(v, S.settings.bar) : null); });
+        const fk = $("#f-kg", root);
+        if (fk) fk.addEventListener("input", () => { const v = parseNum($("#f-kg").value); $("#plates").innerHTML = platesHtml(v ? E.plates(v, S.settings.bar) : null); });
+        const box = $("#set-rows", root);
+        if (box) { renumberSets(); box.addEventListener("input", syncPerSetPlates); box.addEventListener("change", syncPerSetPlates); }
       },
     });
   }
@@ -1208,22 +1211,30 @@
       <span class="x">×</span><input class="input num s-reps" inputmode="numeric" value="${st.reps ?? ""}" placeholder="powt." aria-label="Seria ${i + 1}: powtórzenia">
       <select class="input s-rpe" aria-label="Seria ${i + 1}: RPE"><option value="">RPE</option>${RPE_OPTS.map((v) => `<option value="${v}" ${Number(st.rpe) === v ? "selected" : ""}>${F(v)}</option>`).join("")}</select></div>`;
   }
-  function setsHtml(e, kg0, reps0) {
+  function setsHtml(e, kg0, reps0, rpe0) {
     const can = planSets(e) >= 2 || (e.log && e.log.sets);
     if (!can) return "";
     const toggle = `<button class="btn link" data-act="perSetToggle">${perSetMode(e) ? "Zapisuj tylko ostatnią serię" : "Zapisz każdą serię osobno"}</button>`;
     if (!perSetMode(e)) return `<div class="setlink">${toggle}</div>`;
-    const saved = e.log && Array.isArray(e.log.sets) && e.log.sets.length > 1 ? e.log.sets.slice(0, -1) : null;
-    const rows = saved || Array.from({ length: setCount(e) - 1 }, () => ({ kg: kg0, reps: reps0, rpe: null }));
-    return `<div class="field"><span>Wcześniejsze serie <span class="muted small">(RPE nieobowiązkowe)</span></span>
+    // wszystkie serie w jednakowych wierszach; ostatni wiersz = ostatnia seria (z niej e1RM i sugestie, RPE wymagane)
+    const saved = e.log && Array.isArray(e.log.sets) && e.log.sets.length > 1 ? e.log.sets : null;
+    const n = setCount(e);
+    const rows = saved || Array.from({ length: n }, (_, i) => ({ kg: kg0, reps: reps0, rpe: i === n - 1 ? rpe0 : null }));
+    return `<div class="field"><span>Serie <span class="muted small">(RPE wymagane w ostatniej, w pozostałych nieobowiązkowe)</span></span>
         <div id="set-rows">${rows.map((st, i) => setRowHtml(i, st)).join("")}</div>
+        <div class="plates" id="plates"></div>
         <div class="setlink"><button class="btn link" data-act="setAdd">+ seria</button><button class="btn link" data-act="setDel">− seria</button>${toggle}</div></div>`;
   }
   function renumberSets() {
     const rows = $$("#set-rows .setrow");
-    rows.forEach((r, i) => { r.querySelector(".n").textContent = i + 1; });
-    const lab = $("#f-kg") && $("#f-kg").closest(".field").querySelector("span");
-    if (lab) lab.textContent = `Ciężar serii ${rows.length + 1} (ostatniej) (kg)`;
+    rows.forEach((r, i) => { r.querySelector(".n").textContent = i + 1; r.classList.toggle("last", i === rows.length - 1); });
+    syncPerSetPlates();
+  }
+  // talerze dla ciężaru ostatniej serii
+  function syncPerSetPlates() {
+    const rows = $$("#set-rows .setrow"); const pl = $("#plates"); if (!rows.length || !pl) return;
+    const v = parseNum(rows[rows.length - 1].querySelector(".s-kg").value);
+    pl.innerHTML = platesHtml(v ? E.plates(v, S.settings.bar) : null);
   }
   function platesHtml(pl) {
     if (!pl) return "";
@@ -2751,10 +2762,12 @@
     rpeChip(el) { const on = el.getAttribute("aria-pressed") !== "true"; $$("#f-rpe button").forEach((b) => b.setAttribute("aria-pressed", "false")); el.setAttribute("aria-pressed", String(on)); },
     saveLog(el) {
       const ref = refFrom(el); const c = ctxOf(ref); if (!c.e) return;
-      const kg = parseNum($("#f-kg").value);
-      const reps = parseNum($("#f-reps").value);
+      const setRows = $$("#set-rows .setrow").map((r) => ({ kg: parseNum(r.querySelector(".s-kg").value), reps: parseNum(r.querySelector(".s-reps").value), rpe: parseNum(r.querySelector(".s-rpe").value) }));
+      const lastRow = setRows.length ? setRows[setRows.length - 1] : null;
+      const kg = lastRow ? lastRow.kg : parseNum($("#f-kg").value);
+      const reps = lastRow ? lastRow.reps : parseNum($("#f-reps").value);
       const rpeBtn = $('#f-rpe button[aria-pressed="true"]');
-      const rpe = rpeBtn ? parseNum(rpeBtn.dataset.v) : null;
+      const rpe = lastRow ? lastRow.rpe : rpeBtn ? parseNum(rpeBtn.dataset.v) : null;
       const note = $("#f-note").value.trim() || null;
       if (kg == null && rpe == null) { toast("Wpisz ciężar albo wybierz RPE."); return; }
       if ($("#f-plan") && !c.e.log) { const pv = parseNum($("#f-plan").value); c.e.kgPlan = pv != null && pv > 0 ? pv : null; }
@@ -2768,9 +2781,8 @@
       const prevKgText = c.e.log && c.e.log.kgText && c.e.log.kg === kg ? c.e.log.kgText : undefined;
       c.e.log = { kg, reps: reps != null ? Math.round(reps) : null, rpe, note, at: c.d.date || today() };
       // wcześniejsze serie (jeśli zapisywane osobno): lista wszystkich serii, ostatnia = pola główne
-      if ($("#set-rows")) {
-        const rows = $$("#set-rows .setrow").map((r) => ({ kg: parseNum(r.querySelector(".s-kg").value), reps: parseNum(r.querySelector(".s-reps").value), rpe: parseNum(r.querySelector(".s-rpe").value) }))
-          .filter((x) => x.kg != null || x.reps != null)
+      if (lastRow) {
+        const rows = setRows.slice(0, -1).filter((x) => x.kg != null || x.reps != null)
           .map((x) => ({ kg: x.kg, reps: x.reps != null ? Math.round(x.reps) : null, rpe: x.rpe }));
         if (rows.length) c.e.log.sets = [...rows, { kg, reps: c.e.log.reps, rpe }];
       }
@@ -2845,10 +2857,10 @@
     setAdd() {
       const box = $("#set-rows"); if (!box) return;
       const rows = $$("#set-rows .setrow"), lastRow = rows[rows.length - 1];
-      const st = lastRow ? { kg: parseNum(lastRow.querySelector(".s-kg").value), reps: parseNum(lastRow.querySelector(".s-reps").value), rpe: null } : { kg: parseNum($("#f-kg").value), reps: parseNum($("#f-reps").value), rpe: null };
+      const st = lastRow ? { kg: parseNum(lastRow.querySelector(".s-kg").value), reps: parseNum(lastRow.querySelector(".s-reps").value), rpe: null } : { kg: null, reps: null, rpe: null };
       box.insertAdjacentHTML("beforeend", setRowHtml(rows.length, st)); renumberSets();
     },
-    setDel() { const rows = $$("#set-rows .setrow"); if (rows.length) { rows[rows.length - 1].remove(); renumberSets(); } },
+    setDel() { const rows = $$("#set-rows .setrow"); if (rows.length > 1) { rows[rows.length - 1].remove(); renumberSets(); } },
     settingBool(el) { S.settings[el.dataset.key] = !!el.checked; Store.touchMeta(); render(); toast("Ustawienie zapisane."); },
     gotoEntry(el) {
       const ref = refFrom(el); const b = S.blocks.find((x) => x.id === ref.b); if (!b) return;
