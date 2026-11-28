@@ -696,7 +696,7 @@
       right = `<div class="res"><span class="res-kg num">${kgTxt}</span><span class="res-sub">${parts.join(" · ")}</span>${pill}</div>`;
     } else {
       const s = E.suggest(S, { b, wi, d, di, e });
-      if (s && s.kg != null) right = `<div class="res"><span class="res-kg sug num">${s.src === "manual" || s.src === "kg" || s.src === "prog" ? "" : "≈ "}${F(s.kg, 2)} kg</span>${s.src === "prog" ? `<span class="res-sub">ostatnio ${F(s.basis, 2)} kg</span>` : s.lo != null && s.lo !== s.hi ? `<span class="res-sub">${F(s.lo, 2)}–${F(s.hi, 2)}</span>` : ""}</div>`;
+      if (s && s.kg != null) right = `<div class="res"><span class="res-kg sug num">${s.src === "manual" || s.src === "kg" || s.src === "prog" ? "" : "≈ "}${F(s.kg, 2)} kg</span>${s.src === "prog" ? "" : s.lo != null && s.lo !== s.hi ? `<span class="res-sub">${F(s.lo, 2)}–${F(s.hi, 2)}</span>` : ""}</div>`;
       else {
         // bez sugestii (np. ciężar dowolny @ RPE): ostatni wynik tego ćwiczenia
         const last = E.lastLogBefore(S, e.exId, d.date, e.id);
