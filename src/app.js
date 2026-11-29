@@ -558,7 +558,10 @@
     else if (e.type === "pct_e1rm") s = v != null ? `${F(v)}% e1RM${e.refEx && S.exercises[e.refEx] ? " " + esc(exName(e.refEx)) : ""}` : "% e1RM —";
     else if (e.type === "pct_max") s = v != null ? `${F(v)}% TM${e.refEx && S.exercises[e.refEx] ? " " + esc(exName(e.refEx)) : ""}` : "% TM —";
     else if (e.type === "pct_top") s = v != null ? `−${F(v)}% z top seta` : "% z top seta —";
-    else s = v != null ? (v === 0 ? "masa ciała" : e.prog && e.prog.m === "linear" ? `stały ciężar · +${F(e.prog.step, 2)} kg/tydz.` : "stały ciężar") : "ciężar dowolny";
+    else {
+      const pm = e.prog && e.prog.m, st = e.prog && F(e.prog.step, 2);
+      s = v === 0 ? "masa ciała" : pm === "linear" ? `+${st} kg po udanym treningu` : pm === "double" ? `+${st} kg po górnej granicy powt.` : v != null ? "stały ciężar" : "ciężar dowolny";
+    }
     if (e.type !== "rpe" && e.rpe) s += ` · RPE ${esc(String(e.rpe).replace(".", ","))}`;
     return s;
   }
@@ -617,7 +620,7 @@
           <div class="big" style="font-size:1.6rem;font-weight:800;line-height:1.15">Plan, ciężary i postęp w jednym miejscu.</div>
           <p class="muted" style="margin:0">Wybierz gotowy plan albo wpisz swój. Zapisujesz, co zrobiłeś, a aplikacja podpowiada ciężary na kolejne treningi i pokazuje, jak rośnie Twoja siła.</p>
         </div>
-        <button class="choice" data-act="startPlan"><b>Wybierz gotowy plan</b><span>Popularne, sprawdzone plany: 5×5, GZCLP, 5/3/1, a dla trenujących dłużej także plany na RPE. Wpisujesz tylko ciężary na start.</span></button>
+        <button class="choice" data-act="startPlan"><b>Wybierz gotowy plan</b><span>Popularne, sprawdzone plany: 5×5, GZCLP, 5/3/1, PPL, nSuns, PHUL, Candito, Sheiko i plany na RPE. Wpisujesz tylko ciężary na start.</span></button>
         <button class="choice" data-act="newPlan"><b>Mam własny plan</b><span>Np. od trenera. Wpiszesz go sam: dni, ćwiczenia, serie, powtórzenia i RPE.</span></button>
         <button class="choice" data-act="sheetIntro"><b>Mam plan w arkuszu</b><span>Excel albo Google Sheets: przepisz plan do naszego szablonu i wczytaj go.</span></button>
         <button class="choice" data-act="importJson"><b>Wczytaj kopię</b><span>Przenosisz dane z innego telefonu albo z wersji w Claude.</span></button>
@@ -1625,28 +1628,30 @@
 
   // ---- plan na start: wybór z katalogu popularnych planów + ciężary startowe
   const startCtx = { step: "pick", prog: null };
-  const KIND_LABEL = { linear: "stały ciężar, rośnie co tydzień", "531": "% Training maxa, cykl 4 tygodni", rpe: "RPE, ciężar dobiera aplikacja" };
+  const KIND_LABEL = { linear: "stały ciężar, rośnie po każdym treningu", "531": "% Training maxa, cykl 3–4 tygodni", pct: "% maksa, gotowa rozpiska", rpe: "RPE, ciężar dobiera aplikacja" };
+  const kindLabel = (p) => p.label || KIND_LABEL[p.kind];
   function sheetStart(replace) {
     const sc = startCtx;
     if (sc.step === "pick" || !sc.prog) {
-      const card = (p) => `<button class="choice" data-act="startPick" data-v="${p.id}"><b>${esc(p.name)}</b><span class="meta">${p.days} dni w tygodniu · ${KIND_LABEL[p.kind]}</span><span>${esc(p.desc)}</span></button>`;
+      const card = (p) => `<button class="choice" data-act="startPick" data-v="${p.id}"><b>${esc(p.name)}</b><span class="meta">${p.days} dni w tygodniu · ${kindLabel(p)}</span><span>${esc(p.desc)}</span></button>`;
       openSheet(`<div><h3>Wybierz plan</h3><div class="sub">Sprawdzone, popularne plany. Każdy możesz potem zmienić: ćwiczenia, serie, powtórzenia.</div></div>
         <div class="welcome" style="display:grid;gap:10px"><div class="label">Zaczynam (trenuję do roku)</div>${Starter.PROGRAMS.filter((p) => p.level === "beg").map(card).join("")}
         <div class="label" style="margin-top:6px">Trenuję dłużej (ponad rok)</div>${Starter.PROGRAMS.filter((p) => p.level === "mid").map(card).join("")}</div>`, { replace: !!replace });
       return;
     }
     const p = Starter.PROGRAMS.find((x) => x.id === sc.prog);
-    const need = p.kind === "531";
-    const hint = p.kind === "linear" ? "Plan wystartuje od ok. 85% tego ciężaru, żeby był zapas na progres. Puste pole: start od pustego gryfu (martwy ciąg 40 kg)."
-      : p.kind === "531" ? "Z tego aplikacja wyliczy Training max (ok. 90% Twojego maksa), od którego liczą się wszystkie procenty. Pola są potrzebne."
+    const need = p.kind === "531" || p.kind === "pct";
+    const hint = p.kind === "linear" ? "Z tego aplikacja ustawi ciężar na pierwszy trening, z zapasem na progres. Puste pole: start od pustego gryfu (martwy ciąg 40 kg)."
+      : p.kind === "531" || (p.kind === "pct" && p.tm < 1) ? "Z tego aplikacja wyliczy Training max (ok. 90% Twojego maksa), od którego liczą się wszystkie procenty. Pola są potrzebne."
+      : p.kind === "pct" ? "Z tego aplikacja oszacuje Twój maks (1RM), od którego liczą się wszystkie procenty. Pola są potrzebne. Znasz swój maks? Popraw go potem w Training max."
       : "Dzięki temu podpowiedzi będą od pierwszego treningu. Bez tego w 1. tygodniu dobierzesz ciężar sam, a aplikacja nauczy się z Twoich wyników.";
-    openSheet(`<div><h3>${esc(p.name)}</h3><div class="sub">${p.days} dni w tygodniu · ${KIND_LABEL[p.kind]}</div></div>
+    openSheet(`<div><h3>${esc(p.name)}</h3><div class="sub">${p.days} dni w tygodniu · ${kindLabel(p)}</div></div>
       <p class="small muted" style="margin:0">${esc(p.desc)}</p>
       <label class="field"><span>Pierwszy trening</span><input class="input" id="st-date" type="date" value="${nextMonday(today())}"></label>
       <div class="field"><span>Ciężar, z którym robisz 5 powtórzeń i masz jeszcze 2 w zapasie ${need ? "" : '<span class="muted small">(opcjonalnie)</span>'}</span>
         <span class="small muted">${hint}</span>
         <div class="row2">${p.lifts.map((id) => `<label class="field"><span>${esc((S.exercises[id] || Starter.library()[id] || {}).name || id)}</span><input class="input num st-lift" data-ex="${id}" inputmode="decimal" placeholder="kg"></label>`).join("")}</div></div>
-      ${p.kind === "linear" ? `<p class="small muted" style="margin:0">Na start dostajesz pierwszy tydzień. Kolejny dodasz przyciskiem „+ tydzień”: ciężar wzrośnie tam, gdzie zrobiłeś wszystkie powtórzenia, a zostanie, gdzie nie.</p>` : ""}
+      ${p.kind === "linear" ? `<p class="small muted" style="margin:0">Ciężar na każdy trening liczy się na bieżąco z Twojego ostatniego wyniku: rośnie, gdy zrobisz wszystkie powtórzenia, zostaje, gdy nie. Kolejne tygodnie dodasz przyciskiem „+ tydzień”.</p>` : ""}
       <div class="btn-row"><button class="btn primary" data-act="createStarter">Utwórz plan</button></div>
       <div class="btn-row"><button class="btn" data-act="startBack">← Inny plan</button></div>`, { replace: !!replace });
   }
@@ -1654,7 +1659,7 @@
     const p = Starter.PROGRAMS.find((x) => x.id === startCtx.prog); if (!p) return;
     const w5 = {};
     $$(".st-lift").forEach((inp) => { const v = parseNum(inp.value); if (v > 0) w5[inp.dataset.ex] = v; });
-    if (p.kind === "531" && p.lifts.some((id) => !(w5[id] > 0))) { toast("Wpisz ciężary dla wszystkich bojów — z nich liczy się Training max."); return; }
+    if ((p.kind === "531" || p.kind === "pct") && p.lifts.some((id) => !(w5[id] > 0))) { toast("Wpisz ciężary dla wszystkich bojów — z nich liczy się Training max."); return; }
     const built = Starter.build(p, w5, E.roundTo, E.rpePct);
     const lib = Starter.library();
     for (const w of built.weeks) for (const d of w) for (const e of d.entries) { if (!S.exercises[e.exId] && lib[e.exId]) S.exercises[e.exId] = lib[e.exId]; if (S.exercises[e.exId]) S.exercises[e.exId].used = true; }
@@ -1662,9 +1667,11 @@
     const start = ($("#st-date") && $("#st-date").value) || nextMonday(today());
     const planId = "p" + E.uid();
     S.plans.push({ id: planId, name: p.name, created: today(), ...(Object.keys(built.bases).length ? { bases: built.bases } : {}) });
-    const offs = DAY_OFFSETS[p.days] || DAY_OFFSETS[3];
-    const mkWeek = (days, wi) => ({ days: days.map((d, i) => ({ id: E.uid(), name: d.name, date: E.addDays(start, wi * 7 + offs[i]), entries: d.entries.map((e) => ({ ...e, id: E.uid(), log: null })) })) });
+    const offsFor = (n) => (built.offs && built.offs[n]) || DAY_OFFSETS[n] || DAY_OFFSETS[3];
+    const mkWeek = (days, wi) => ({ days: days.map((d, i) => ({ id: E.uid(), name: d.name, date: E.addDays(start, wi * 7 + offsFor(days.length)[i]), entries: d.entries.map((e) => ({ ...e, id: E.uid(), log: null })) })) });
     const b = { id: "b" + E.uid(), planId, name: "Blok 1", start, weeks: built.weeks.map(mkWeek) };
+    if (built.live) b.live = true; // ciężar liczony na bieżąco z wyników (plany liniowe)
+    if (built.cycle > 1) b.cycle = built.cycle; // rotacja treningów: „+ tydzień” bierze tydzień sprzed cyklu
     if (built.rpeBlock) {
       // RPE: 3 tygodnie z progresją RPE, tydzień 4 lżejszy (top sety jak w tyg. 1, bez serii zejściowych, akcesoria −1 seria)
       const w1 = b.weeks[0];
@@ -1788,19 +1795,13 @@
   let weekDraft = null;
   function sheetAddWeek() {
     const b = block(); if (!b || !b.weeks.length) return;
-    const last = b.weeks[b.weeks.length - 1];
-    const whys = {};
-    const week = {
-      days: last.days.map((d) => ({
-        id: E.uid(), name: d.name, date: E.addDays(d.date, 7),
-        entries: d.entries.map((e) => { const r = E.progressEntry(e, S.settings); whys[r.entry.id] = r.why; return r.entry; }),
-      })),
-    };
+    const { week, whys, from } = E.nextWeekDraft(b, S.settings);
+    const last = b.weeks[from - 1];
     weekDraft = { blockId: b.id, week, removed: new Set() };
-    const notLogged = last.days.reduce((a, d) => a + d.entries.filter((e) => !e.log).length, 0);
+    const notLogged = b.live ? 0 : last.days.reduce((a, d) => a + d.entries.filter((e) => !e.log).length, 0);
     const days = week.days.map((d, di) => `<div class="nw-day ${dayClass(di)}"><div class="nw-day-head"><b>${esc(d.name)}</b> <span>${esc(fmtDate(d.date))}</span></div>
       ${d.entries.map((e) => nwRow(e, whys[e.id])).join("") || '<p class="small muted" style="margin:6px 0">Brak ćwiczeń.</p>'}</div>`).join("");
-    openSheet(`<div><h3>Tydzień ${b.weeks.length + 1}</h3><div class="sub">Zbudowany z tygodnia ${b.weeks.length} według metod progresji, daty +7 dni. Popraw liczby przed dodaniem albo pomiń ćwiczenie (✕).</div></div>
+    openSheet(`<div><h3>Tydzień ${b.weeks.length + 1}</h3><div class="sub">Zbudowany z tygodnia ${from} według metod progresji${b.cycle > 1 ? " (kolejność treningów jak w planie)" : ""}, daty +${7 * (b.weeks.length - from + 1)} dni. Popraw liczby przed dodaniem albo pomiń ćwiczenie (✕).</div></div>
       ${notLogged ? `<div class="banner warn">W tygodniu ${b.weeks.length} ${notLogged} ${notLogged === 1 ? "wpis nie ma" : "wpisów nie ma"} wyniku. Progresja kg (liniowa, double) zostawi tam ciężar bez zmian.</div>` : ""}
       <div class="nw-list">${days}</div>
       <div class="btn-row"><button class="btn primary" data-act="createWeek">Dodaj tydzień ${b.weeks.length + 1}</button></div>`);
@@ -1817,10 +1818,10 @@
         <span>×</span>
         <input class="input nw-in nw-r" id="nw-${esc(e.id)}-reps" value="${esc(e.reps || "")}" aria-label="Powtórzenia">
         ${pre ? `<span>${pre}</span>` : ""}
-        <input class="input nw-in nw-v" id="nw-${esc(e.id)}-val" inputmode="decimal" value="${v != null ? F(v, 2) : ""}" placeholder="${e.type === "kg" ? "dobierz" : ""}" aria-label="${e.type === "rpe" ? "RPE" : e.type === "kg" ? "Ciężar" : "Procent"}">
+        <input class="input nw-in nw-v" id="nw-${esc(e.id)}-val" inputmode="decimal" value="${v != null ? F(v, 2) : ""}" placeholder="${e.type === "kg" ? (e.prog && (e.prog.m === "linear" || e.prog.m === "double") ? "auto" : "dobierz") : ""}" aria-label="${e.type === "rpe" ? "RPE" : e.type === "kg" ? "Ciężar" : "Procent"}">
         ${unit ? `<span>${unit}</span>` : ""}
       </div>
-      <div class="nw-why${changed ? " up" : ""}">${esc(why || "bez zmian")}</div>
+      <div class="nw-why${changed && !/bieżąco/.test(why) ? " up" : ""}">${esc(why || "bez zmian")}</div>
     </div>`;
   }
   function createWeek() {

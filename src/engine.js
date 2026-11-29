@@ -209,11 +209,12 @@ const Engine = (() => {
   }
 
   /** Ostatni zapisany wynik ćwiczenia przed datą (z dowolnego bloku). */
-  function lastLogBefore(state, exId, beforeDate, excludeId) {
+  function lastLogBefore(state, exId, beforeDate, excludeId, tier) {
     const before = beforeDate || "9999";
     let best = null;
     for (const b of state.blocks || []) for (const w of b.weeks || []) for (const d of w.days || []) for (const x of d.entries || []) {
       if (x.exId !== exId || !x.log || x.id === excludeId) continue;
+      if (tier && x.tier !== tier) continue; // np. GZCLP: przysiad T1 i T2 to osobne ciężary
       const date = x.log.at || d.date || "";
       if (date >= before) continue;
       if (!best || date > best.date) best = { log: x.log, date, entry: x };
@@ -243,10 +244,17 @@ const Engine = (() => {
       // więc działa też w tygodniach utworzonych z góry (zanim progresję ustawiono)
       const pm = e.prog && e.prog.m;
       if (!e.log && (pm === "linear" || pm === "double")) {
-        const last = lastLogBefore(state, e.exId, d && d.date, e.id);
+        const last = lastLogBefore(state, e.exId, d && d.date, e.id, e.tier);
         if (last && num(last.log.kg) != null) {
           const r = progressEntry({ ...e, value: null, log: last.log }, settings);
           if (r.entry.value != null) return { kg: r.entry.value, src: "prog", basis: num(last.log.kg), why: r.why, last: { ...last.log, date: last.date } };
+        }
+        // jeszcze bez wyniku: ciężar startowy z wcześniejszego miejsca w tym bloku (plany z katalogu)
+        if (!last && b) {
+          let start = null;
+          b.weeks.forEach((w, i) => { if (i > wi) return; (w.days || []).forEach((dd, j) => { if (i === wi && j >= di) return;
+            for (const x of dd.entries || []) if (x.exId === e.exId && x.type === "kg" && (x.tier || null) === (e.tier || null) && num(x.value) != null) start = num(x.value); }); });
+          if (start != null) return { kg: start, src: "prog", basis: null, why: "ciężar startowy (brak wcześniejszego wyniku)" };
         }
       }
       return null;
@@ -323,6 +331,7 @@ const Engine = (() => {
       note: e.note || null, log: null,
     };
     if (e.refEx) next.refEx = e.refEx;
+    if (e.tier) next.tier = e.tier;
     if (e.kgMode === "manual") { next.kgMode = "manual"; next.kgPlan = null; }
     const p = next.prog, step = num(p.step) || 0;
     const val = num(e.value);
@@ -365,15 +374,30 @@ const Engine = (() => {
   }
 
   /** Nowy tydzień zbudowany z ostatniego tygodnia bloku. */
-  function nextWeek(block, settings = DEFAULT_SETTINGS) {
-    const last = block.weeks[block.weeks.length - 1];
-    if (!last) return { days: [] };
-    return {
-      days: last.days.map((d) => ({
-        id: uid(), name: d.name, date: addDays(d.date, 7),
-        entries: d.entries.map((e) => progressEntry(e, settings).entry),
+  function nextWeek(block, settings = DEFAULT_SETTINGS) { return nextWeekDraft(block, settings).week; }
+  /** Szkic nowego tygodnia: {week, whys{entryId: opis}, from (nr tygodnia źródłowego, od 1)}.
+   *  block.cycle = N: tydzień budowany z tygodnia sprzed N (plany z rotacją treningów, np. A/B, GZCLP A1–B2).
+   *  block.live: ciężar kg z progresją liniową/double zostaje pusty — liczony na bieżąco z ostatniego wyniku. */
+  function nextWeekDraft(block, settings = DEFAULT_SETTINGS) {
+    const n = block.weeks.length;
+    const cyc = block.cycle > 1 && n >= block.cycle ? block.cycle : 1;
+    const src = block.weeks[n - cyc];
+    const whys = {};
+    if (!src) return { week: { days: [] }, whys, from: 0 };
+    const week = {
+      days: src.days.map((d) => ({
+        id: uid(), name: d.name, date: addDays(d.date, 7 * cyc),
+        entries: d.entries.map((e) => {
+          const pm = e.prog && e.prog.m;
+          if (block.live && e.type === "kg" && (pm === "linear" || pm === "double")) {
+            const x = progressEntry({ ...e, log: null }, settings).entry; x.value = null;
+            whys[x.id] = "na bieżąco z ostatniego wyniku"; return x;
+          }
+          const r = progressEntry(e, settings); whys[r.entry.id] = r.why; return r.entry;
+        }),
       })),
     };
+    return { week, whys, from: n - cyc + 1 };
   }
 
   /** Kopia tygodnia jako start nowego bloku (bez wyników). */
@@ -386,7 +410,7 @@ const Engine = (() => {
         entries: d.entries.map((e) => ({
           id: uid(), exId: e.exId, sets: e.sets, reps: e.reps, type: e.type, value: e.value,
           rpe: e.rpe, prog: e.prog ? { ...e.prog } : { m: "none", step: 0 }, note: e.note || null, log: null,
-          ...(e.refEx ? { refEx: e.refEx } : {}),
+          ...(e.refEx ? { refEx: e.refEx } : {}), ...(e.tier ? { tier: e.tier } : {}),
           ...(e.kgMode === "manual" ? { kgMode: "manual", kgPlan: null } : {}),
         })),
       })),
@@ -473,7 +497,7 @@ const Engine = (() => {
     SEQ, DEFAULT_SETTINGS, PROG_LABEL,
     rpePct, roundTo, baseTm, parseReps, parseSets, parseRpe, targetReps,
     entryE1rm, analyze, currentE1rm, suggest, evaluate,
-    progOptions, progressEntry, nextWeek, copyWeek, addDays, lastLogBefore,
+    progOptions, progressEntry, nextWeek, nextWeekDraft, copyWeek, addDays, lastLogBefore,
     weeklyByFamily, plates, fmt, uid, normalize, dayKey,
   };
 })();

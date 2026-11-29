@@ -769,11 +769,12 @@ const Engine = (() => {
   }
 
   /** Ostatni zapisany wynik ćwiczenia przed datą (z dowolnego bloku). */
-  function lastLogBefore(state, exId, beforeDate, excludeId) {
+  function lastLogBefore(state, exId, beforeDate, excludeId, tier) {
     const before = beforeDate || "9999";
     let best = null;
     for (const b of state.blocks || []) for (const w of b.weeks || []) for (const d of w.days || []) for (const x of d.entries || []) {
       if (x.exId !== exId || !x.log || x.id === excludeId) continue;
+      if (tier && x.tier !== tier) continue; // np. GZCLP: przysiad T1 i T2 to osobne ciężary
       const date = x.log.at || d.date || "";
       if (date >= before) continue;
       if (!best || date > best.date) best = { log: x.log, date, entry: x };
@@ -803,10 +804,17 @@ const Engine = (() => {
       // więc działa też w tygodniach utworzonych z góry (zanim progresję ustawiono)
       const pm = e.prog && e.prog.m;
       if (!e.log && (pm === "linear" || pm === "double")) {
-        const last = lastLogBefore(state, e.exId, d && d.date, e.id);
+        const last = lastLogBefore(state, e.exId, d && d.date, e.id, e.tier);
         if (last && num(last.log.kg) != null) {
           const r = progressEntry({ ...e, value: null, log: last.log }, settings);
           if (r.entry.value != null) return { kg: r.entry.value, src: "prog", basis: num(last.log.kg), why: r.why, last: { ...last.log, date: last.date } };
+        }
+        // jeszcze bez wyniku: ciężar startowy z wcześniejszego miejsca w tym bloku (plany z katalogu)
+        if (!last && b) {
+          let start = null;
+          b.weeks.forEach((w, i) => { if (i > wi) return; (w.days || []).forEach((dd, j) => { if (i === wi && j >= di) return;
+            for (const x of dd.entries || []) if (x.exId === e.exId && x.type === "kg" && (x.tier || null) === (e.tier || null) && num(x.value) != null) start = num(x.value); }); });
+          if (start != null) return { kg: start, src: "prog", basis: null, why: "ciężar startowy (brak wcześniejszego wyniku)" };
         }
       }
       return null;
@@ -883,6 +891,7 @@ const Engine = (() => {
       note: e.note || null, log: null,
     };
     if (e.refEx) next.refEx = e.refEx;
+    if (e.tier) next.tier = e.tier;
     if (e.kgMode === "manual") { next.kgMode = "manual"; next.kgPlan = null; }
     const p = next.prog, step = num(p.step) || 0;
     const val = num(e.value);
@@ -925,15 +934,30 @@ const Engine = (() => {
   }
 
   /** Nowy tydzień zbudowany z ostatniego tygodnia bloku. */
-  function nextWeek(block, settings = DEFAULT_SETTINGS) {
-    const last = block.weeks[block.weeks.length - 1];
-    if (!last) return { days: [] };
-    return {
-      days: last.days.map((d) => ({
-        id: uid(), name: d.name, date: addDays(d.date, 7),
-        entries: d.entries.map((e) => progressEntry(e, settings).entry),
+  function nextWeek(block, settings = DEFAULT_SETTINGS) { return nextWeekDraft(block, settings).week; }
+  /** Szkic nowego tygodnia: {week, whys{entryId: opis}, from (nr tygodnia źródłowego, od 1)}.
+   *  block.cycle = N: tydzień budowany z tygodnia sprzed N (plany z rotacją treningów, np. A/B, GZCLP A1–B2).
+   *  block.live: ciężar kg z progresją liniową/double zostaje pusty — liczony na bieżąco z ostatniego wyniku. */
+  function nextWeekDraft(block, settings = DEFAULT_SETTINGS) {
+    const n = block.weeks.length;
+    const cyc = block.cycle > 1 && n >= block.cycle ? block.cycle : 1;
+    const src = block.weeks[n - cyc];
+    const whys = {};
+    if (!src) return { week: { days: [] }, whys, from: 0 };
+    const week = {
+      days: src.days.map((d) => ({
+        id: uid(), name: d.name, date: addDays(d.date, 7 * cyc),
+        entries: d.entries.map((e) => {
+          const pm = e.prog && e.prog.m;
+          if (block.live && e.type === "kg" && (pm === "linear" || pm === "double")) {
+            const x = progressEntry({ ...e, log: null }, settings).entry; x.value = null;
+            whys[x.id] = "na bieżąco z ostatniego wyniku"; return x;
+          }
+          const r = progressEntry(e, settings); whys[r.entry.id] = r.why; return r.entry;
+        }),
       })),
     };
+    return { week, whys, from: n - cyc + 1 };
   }
 
   /** Kopia tygodnia jako start nowego bloku (bez wyników). */
@@ -946,7 +970,7 @@ const Engine = (() => {
         entries: d.entries.map((e) => ({
           id: uid(), exId: e.exId, sets: e.sets, reps: e.reps, type: e.type, value: e.value,
           rpe: e.rpe, prog: e.prog ? { ...e.prog } : { m: "none", step: 0 }, note: e.note || null, log: null,
-          ...(e.refEx ? { refEx: e.refEx } : {}),
+          ...(e.refEx ? { refEx: e.refEx } : {}), ...(e.tier ? { tier: e.tier } : {}),
           ...(e.kgMode === "manual" ? { kgMode: "manual", kgPlan: null } : {}),
         })),
       })),
@@ -1033,7 +1057,7 @@ const Engine = (() => {
     SEQ, DEFAULT_SETTINGS, PROG_LABEL,
     rpePct, roundTo, baseTm, parseReps, parseSets, parseRpe, targetReps,
     entryE1rm, analyze, currentE1rm, suggest, evaluate,
-    progOptions, progressEntry, nextWeek, copyWeek, addDays, lastLogBefore,
+    progOptions, progressEntry, nextWeek, nextWeekDraft, copyWeek, addDays, lastLogBefore,
     weeklyByFamily, plates, fmt, uid, normalize, dayKey,
   };
 })();
@@ -1044,7 +1068,7 @@ if (typeof module !== "undefined") module.exports = Engine;
 const Starter = (() => {
   // Biblioteka ćwiczeń (z uporządkowanej biblioteki Pawła, 19.10.2026). Zwiększ VERSION po każdej zmianie listy:
   // aplikacja dopisze wtedy nowe pozycje dotychczasowym użytkownikom (niczego nie nadpisuje).
-  const VERSION = 3;
+  const VERSION = 4;
   const MUSCLES = { chest: "Klatka", back: "Plecy", shoulders: "Barki", biceps: "Biceps", triceps: "Triceps", forearms: "Przedramiona", quads: "Uda — przód", hamstrings: "Uda — tył", glutes: "Pośladki", hips: "Biodra i przywodziciele", calves: "Łydki", core: "Brzuch i core", full: "Całe ciało", other: "Inne" };
   // [id, nazwa, rodzina, partia, bój startowy, masa ciała, mięśnie asystujące (liczą się po 0,5 serii)]
   const LIB = [
@@ -1254,6 +1278,10 @@ const Starter = (() => {
     ["kb-overhead-carry", "Overhead Carry (Kettlebell)", "other", "full", 0, 1, []],
     ["power-snach", "Power Snatch", "other", "full", 0, 0, []],
     ["snach-grip-balance", "Snatch Balance", "other", "full", 0, 0, []],
+    // dodane z planami z katalogu (11.2026)
+    ["halting-deadlift", "Halting Deadlift (to Knees)", "deadlift", "back", 0, 0, ["hamstrings", "glutes"]],
+    ["barbell-lunge", "Lunge (Barbell)", "other", "quads", 0, 0, ["glutes"]],
+    ["calf-press-leg-press", "Calf Press (Leg Press)", "other", "calves", 0, 0, []],
   ];
   // identyfikatory z pierwszej, małej biblioteki startowej (do 11.2026) → odpowiedniki w obecnej
   const OLD = { "overhead-press": "press", "pull-up": "pullup", "dumbbell-curl": "db-curl", "dumbbell-lateral-raise": "db-lateral-raise", "dumbbell-row": "single-arm-db-row",
@@ -1281,35 +1309,138 @@ const Starter = (() => {
   // Ciężary na start liczone z „ciężaru na 5 powtórzeń z 2 w zapasie” (ok. 81% 1RM). Bez niego: pusty gryf / typowe minimum.
   const SQ = "competition-squat", BP = "competition-bench-press", DL = "competition-deadlift", OHP = "press", ROW = "barbell-row";
   const DEF = { [SQ]: 20, [BP]: 20, [OHP]: 20, [ROW]: 30, [DL]: 40 };
-  // L = stały ciężar z progresją liniową (+krok co tydzień, gdy zrobisz wszystkie powtórzenia); f = ułamek ciężaru na 5
-  const L = (ex, sets, reps, step, f, note) => ({ exId: ex, sets: String(sets), reps: String(reps), type: "kg", value: null, rpe: null, prog: { m: "linear", step }, note: note || null, f });
+  const tierOf = (tier) => (tier ? { tier } : {});
+  // L = stały ciężar z progresją liniową: rośnie po każdym treningu, w którym zrobisz wszystkie powtórzenia
+  //     (w planie liczony na bieżąco z ostatniego wyniku); f = ułamek „ciężaru na 5” dla pierwszego treningu
+  const L = (ex, sets, reps, step, f, note, tier) => ({ exId: ex, sets: String(sets), reps: String(reps), type: "kg", value: null, rpe: null, prog: { m: "linear", step }, note: note || null, f, ...tierOf(tier) });
+  // D = double progression: zakres powtórzeń, ciężar w górę, gdy dojdziesz do górnej granicy
+  const D = (ex, sets, reps, step, f, note, tier) => ({ ...L(ex, sets, reps, step, f, note, tier), prog: { m: "double", step } });
+  // K = ciężar dobierasz sam (akcesoria w planach bez RPE)
+  const K = (ex, sets, reps, note, tier) => ({ exId: ex, sets: String(sets), reps: String(reps), type: "kg", value: null, rpe: null, prog: { m: "none", step: 0 }, note: note || null, ...tierOf(tier) });
+  // P = seria w % Training maxa; ref = TM innego boju (np. przysiad przedni z TM przysiadu)
+  const P = (ex, sets, reps, pct, note, ref) => ({ exId: ex, sets: String(sets), reps: String(reps), type: "pct_max", value: pct, rpe: null, prog: { m: "none", step: 0 }, note: note || null, ...(ref ? { refEx: ref } : {}) });
+  // W = rozpiska „procent x powtórzenia [x serie]”, np. "50x5 60x4x2 75x3+"; „+” = seria na maksa powtórzeń
+  const W = (ex, spec, ref) => spec.trim().split(/\s+/).map((t) => {
+    const m = t.match(/^([\d.]+)x(\d+(?:-\d+)?)(\+?)(?:x(\d+))?$/);
+    if (!m) throw new Error("Starter: zła rozpiska " + t);
+    return P(ex, m[4] || 1, m[2], +m[1], m[3] ? "ile się da (min. " + m[2].split("-")[0] + ")" : null, ref);
+  });
+  const note1 = (list, note) => list.map((e, i) => (i === 0 ? { ...e, note } : e));
+  // rotacja treningów: kolejne sesje biorą kolejne szablony (A, B, A | B, A, B …), perWeek sesji w tygodniu
+  const rot = (tpl, perWeek, weeks) => Array.from({ length: weeks }, (_, w) => Array.from({ length: perWeek }, (_, i) => tpl[(w * perWeek + i) % tpl.length]));
+  const rep = (days, weeks) => Array.from({ length: weeks }, () => days);
+
+  // ---- 5×5 (StrongLifts)
+  const SL_A = ["Trening A", [L(SQ, 5, 5, 2.5, 0.85), L(BP, 5, 5, 2.5, 0.85), L(ROW, 5, 5, 2.5, 0.85)]];
+  const SL_B = ["Trening B", [L(SQ, 5, 5, 2.5, 0.85), L(OHP, 5, 5, 2.5, 0.85), L(DL, 1, 5, 5, 0.85)]];
+
+  // ---- GZCLP (Cody Lefever)
+  const G1 = "T1 · 5×3, ostatnia seria ile się da. Nie wyjdzie: ten sam ciężar 6×2, potem 10×1";
+  const G2 = "T2 · 3×10. Nie wyjdzie: ten sam ciężar 3×8, potem 3×6";
+  const G3 = "T3 · ostatnia seria ile się da; 25+ powtórzeń → dodaj ciężar";
+  const GZ = [
+    ["A1 · Przysiad", [L(SQ, 5, 3, 5, 0.9, G1, "T1"), L(BP, 3, 10, 2.5, 0.7, G2, "T2"), K("lat-pulldown", 3, 15, G3, "T3")]],
+    ["B1 · Wyciskanie nad głowę", [L(OHP, 5, 3, 2.5, 0.9, G1, "T1"), L(DL, 3, 10, 5, 0.7, G2, "T2"), K("single-arm-db-row", 3, 15, G3, "T3")]],
+    ["A2 · Wyciskanie leżąc", [L(BP, 5, 3, 2.5, 0.9, G1, "T1"), L(SQ, 3, 10, 5, 0.7, G2, "T2"), K("lat-pulldown", 3, 15, G3, "T3")]],
+    ["B2 · Martwy ciąg", [L(DL, 5, 3, 5, 0.9, G1, "T1"), L(OHP, 3, 10, 2.5, 0.7, G2, "T2"), K("single-arm-db-row", 3, 15, G3, "T3")]],
+  ];
+
+  // ---- Reddit PPL (Metallicadpa)
+  const PULL_ACC = [D("lat-pulldown", 3, "8-12", 2.5), D("seated-cable-row", 3, "8-12", 2.5), D("facepulls", 5, "15-20", 2.5), D("db-curls-hammer", 4, "8-12", 2.5), D("db-curl", 4, "8-12", 2.5)];
+  const PUSH_ACC = [D("incline-db-bench", 3, "8-12", 2.5), D("tricpes-pushdowns", 3, "8-12", 2.5, 0, "w superserii z unoszeniem bokiem"), D("overhead-extension", 3, "8-12", 2.5, 0, "w superserii z unoszeniem bokiem"), D("db-lateral-raise", 6, "15-20", 2.5, 0, "na zmianę z ćwiczeniami na triceps")];
+  const LEGS = ["Nogi", [L(SQ, 3, 5, 2.5, 0.85, "2×5, ostatnia seria ile się da"), D("rdl-deadlift", 3, "8-12", 2.5), D("leg-press", 3, "8-12", 5), D("leg-curl-machine", 3, "8-12", 2.5), D("standing-calf-raise", 5, "8-12", 2.5)]];
+  const PPL = [
+    ["Pull · martwy ciąg", [L(DL, 1, 5, 5, 0.85, "1 seria: ile się da (min. 5)"), ...PULL_ACC]],
+    ["Push · wyciskanie leżąc", [L(BP, 5, 5, 2.5, 0.85, "4×5, ostatnia seria ile się da", "main"), D(OHP, 3, "8-12", 2.5, 0, null, "acc"), ...PUSH_ACC]],
+    LEGS,
+    ["Pull · wiosłowanie", [L(ROW, 5, 5, 2.5, 0.85, "4×5, ostatnia seria ile się da"), ...PULL_ACC]],
+    ["Push · wyciskanie nad głowę", [L(OHP, 5, 5, 2.5, 0.85, "4×5, ostatnia seria ile się da", "main"), D(BP, 3, "8-12", 2.5, 0, null, "acc"), ...PUSH_ACC]],
+    LEGS,
+  ];
+
+  // ---- PHUL (Brandon Campbell)
+  const PHUL = [
+    ["Góra · siła", [D(BP, 3, "3-5", 2.5, 1), D("incline-db-bench", 3, "6-10", 2.5), D(ROW, 3, "3-5", 2.5, 1), D("lat-pulldown", 3, "6-10", 2.5), D(OHP, 3, "5-8", 2.5, 0.9), D("bb-curl", 2, "6-10", 2.5), D("skull-crushers-barbell", 2, "6-10", 2.5)]],
+    ["Dół · siła", [D(SQ, 3, "3-5", 2.5, 1), D(DL, 3, "3-5", 2.5, 1), D("leg-press", 4, "10-15", 5), D("laying-hamstring-curl", 3, "6-10", 2.5), D("standing-calf-raise", 4, "6-10", 2.5)]],
+    ["Góra · objętość", [D("incline-barbell-bench-press-30", 3, "8-12", 2.5), D("db-pec-fly", 3, "8-12", 2.5), D("seated-cable-row", 3, "8-12", 2.5), D("single-arm-db-row", 3, "8-12", 2.5), D("db-lateral-raise", 3, "8-12", 2.5), D("incline-curl-dumbbell", 3, "8-12", 2.5), D("cable-overhead-triceps-extension", 3, "8-12", 2.5)]],
+    ["Dół · objętość", [D("front-squat", 3, "8-12", 2.5), D("barbell-lunge", 3, "8-12", 2.5), D("quad-extension", 3, "10-15", 2.5), D("seated-hamstring-curl", 3, "10-15", 2.5), D("seated-calf-raise", 3, "8-12", 2.5), D("calf-press-leg-press", 3, "8-12", 5)]],
+  ];
+
+  // ---- nSuns 5/3/1 LP, wersja 4 dni (% Training maxa)
+  const NS_TM = "seria na maksa: od niej zależy TM na następny tydzień (0–1 powt. bez zmian, 2–3: +2,5 kg, 4–5: +2,5–5 kg, 6 i więcej: +5–7,5 kg)";
+  const NS = (list) => list.map((e) => (e.reps === "1" && e.note ? { ...e, note: NS_TM } : e));
+  const NSUNS = [
+    ["Dzień 1 · Wyciskanie (objętość) + OHP", [...W(BP, "65x8 75x6 85x4x3 80x5 75x6 70x7 65x8+"), ...W(OHP, "50x6 60x5 70x3 70x5 70x7 70x4 70x6 70x8"), D("lat-pulldown", 3, "8-12", 2.5), D("db-curl", 4, "8-12", 2.5)]],
+    ["Dzień 2 · Przysiad + martwy sumo", [...NS(W(SQ, "75x5 85x3 95x1+ 90x3 85x3 80x3 75x5 70x5 65x5+")), ...W("sumo-deadlift", "50x5 60x5 70x3 70x5 70x7 70x4 70x6 70x8", DL), K("leg-raises", 3, 12), D("quad-extension", 3, "8-12", 2.5)]],
+    ["Dzień 3 · Wyciskanie (ciężko) + wąskie", [...NS(W(BP, "75x5 85x3 95x1+ 90x3 85x5 80x3 75x5 70x3 65x5+")), ...W("close-grip-bench-press", "40x6 50x5 60x3 60x5 60x7 60x4 60x6 60x8", BP), D("tricpes-pushdowns", 3, "8-12", 2.5), D("db-curls-hammer", 4, "8-12", 2.5)]],
+    ["Dzień 4 · Martwy + przysiad przedni", [...NS(W(DL, "75x5 85x3 95x1+ 90x3 85x3 80x3 75x3 70x3 65x3+")), ...W("front-squat", "35x5 45x5 55x3 55x5 55x7 55x4 55x6 55x8", SQ), K("ab-wheel-rollout", 3, 12), K("chinups", 3, 8)]],
+  ];
+
+  // ---- Candito 6 Week Strength (% maksa)
+  const CA = (r1, r2) => [K("single-arm-db-row", r1.split(",").length, r1, "akcesorium (opcjonalne)"), K("db-ohp", r2.split(",").length, r2, "akcesorium (opcjonalne)"), K("pullup", r2.split(",").length, r2, "akcesorium (opcjonalne)")];
+  const CA1 = CA("10,10,8,6", "12,12,10,8"), CA2 = CA("10,8,8", "10,8,6"), CA3 = CA("6,6,6", "6,6,6"), CA5 = CA("8,6,6", "8,6,6");
+  const CB1 = W(BP, "50x10 67.5x10 75x8 77.5x6"), CB2 = W(BP, "72.5x10 77.5x8 80x6-8"), CB3 = W(BP, "85x4-6x3");
+  const GRIND = "ile się da czysto (1–4); skończ, zanim kolejne powtórzenie byłoby bardzo ciężkie";
+  const CANDITO = [
+    [["Dzień 1 · Dół", [...W(SQ, "80x6x4"), ...W(DL, "80x6x2")]], ["Dzień 2 · Góra", [...CB1, ...CA1]], ["Dzień 3 · Dół", [...W(SQ, "70x8x4"), ...W(DL, "70x8x2")]], ["Dzień 4 · Góra", [...CB1, ...CA1]], ["Dzień 5 · Góra", [...W(BP, "80x1+"), ...CA1]]],
+    [["Dzień 1 · Dół", [...note1(W(SQ, "80x8-10+"), "ile się da, maksymalnie 10"), ...W(SQ, "80x3x5"), K("stiff-leg-deadlift", 3, 8)]], ["Dzień 2 · Góra", [...CB2, ...CA2]],
+     ["Dzień 3 · Dół", [...note1(W(SQ, "80x7-10+"), "ile się da, maksymalnie 10"), ...note1(W(SQ, "80x3x10"), "w oryginale serie trójek ok. 5 kg lżej"), K("stiff-leg-deadlift", 3, 8)]], ["Dzień 4 · Góra", [...CB2, ...CA2]], ["Dzień 5 · Góra", [...W(BP, "80x1+"), ...CA2]]],
+    [["Dzień 1 · Dół", [...W(SQ, "85x4-6x3"), ...W(DL, "87.5x3-6x2")]], ["Dzień 2 · Góra", [...CB3, ...CA3]], ["Dzień 3 · Dół", [...W(SQ, "85x4-6"), K("stiff-leg-deadlift", 1, 8)]], ["Dzień 4 · Góra", [...CB3, ...CA3]]],
+    [["Dzień 1 · Dół", [...W(SQ, "90x3x3"), K("stiff-leg-deadlift", 2, 6)]], ["Dzień 2 · Góra", [...W(BP, "87.5x3 90x3x2"), ...CA1]], ["Dzień 3 · Dół", [...W(SQ, "90x3 95x1-2"), ...W(DL, "90x3 95x1-2")]], ["Dzień 4 · Góra", [...W(BP, "87.5x3 90x2-4 95x1-2"), ...CA1]]],
+    [["Dzień 1 · Dół", [...note1(W(SQ, "97.5x1-4+"), GRIND), ...note1(W(DL, "67.5x4 70x4 72.5x2"), "lekko i szybko")]], ["Dzień 2 · Góra", [...note1(W(BP, "97.5x1-4+"), GRIND), ...CA5]], ["Dzień 3 · Dół", [...note1(W(DL, "97.5x1-4+"), GRIND)]]],
+    [["Dzień 1 · Dół · lżej lub test", [...W(SQ, "80x6x4"), ...W(DL, "80x6x2")]], ["Dzień 2 · Góra · lżej lub test", [...CB1, ...CA1]], ["Dzień 3 · Dół · lżej lub test", [...W(SQ, "70x8x4"), ...W(DL, "70x8x2")]], ["Dzień 4 · Góra · lżej lub test", [...CB1, ...CA1]]],
+  ];
+
+  // ---- Sheiko #29 (blok przygotowawczy, % maksa)
+  const HD = "halting-deadlift", BLK = "block-pull", DEFDL = "deficit-comp-deadlift", FS = "front-squat", DBB = "flat-db-bench", GM = "bb-good-morning", SKULL = "skull-crushers-barbell";
+  const AUX = "drugie podejście w tym treningu";
+  const SHEIKO = [
+    [["Dzień 1", [...W(BP, "50x5 60x4x2 70x3x2 75x3x5"), ...W(SQ, "50x5 60x5x2 70x5x5"), ...note1(W(BP, "50x5 60x5 70x4x4"), AUX), K(DBB, 5, 10), K(GM, 5, 5)]],
+     ["Dzień 2", [...note1(W(HD, "50x3 60x3x2 70x3x2 75x3x4", DL), "martwy do kolan, % maksa w martwym"), K(DBB, 4, 6), K(SKULL, 5, 5), ...note1(W(BLK, "55x4 65x4 75x4x2 85x3x4", DL), "% maksa w martwym"), K("barbell-lunge", 5, 5), K("leg-raises", 3, 10)]],
+     ["Dzień 3", [...W(BP, "50x5 60x5 70x4 75x3x2 80x2x2 75x3x2 70x4 60x6 50x8"), K(DBB, 5, 10), ...W(SQ, "50x5 60x4x2 70x3x2 75x3x5"), K(GM, 5, 5)]]],
+    [["Dzień 1", [...W(SQ, "50x5 60x4 70x3x2 80x2x5"), ...W(BP, "50x5 60x4 70x3x2 80x3x5"), K(DBB, 5, 10), K(SKULL, 5, 10), ...W(FS, "45x3x2 55x3x2 60x2x4"), K(GM, 5, 5)]],
+     ["Dzień 2", [...note1(W(HD, "50x3 60x3 70x3x2 75x2x4", DL), "martwy do kolan, % maksa w martwym"), ...W(BP, "50x6 60x6x2 65x6x4"), K(DBB, 5, 10), ...note1(W(BLK, "55x4 65x4 75x4x2 80x4x4", DL), "% maksa w martwym"), K("barbell-lunge", 5, 5)]],
+     ["Dzień 3", [...W(SQ, "50x5 60x4 70x3x2 80x2x5"), ...W(BP, "50x5 60x4 70x3x2 80x2x2 75x3 65x5 55x7"), K(DBB, 5, 10), ...note1(W(SQ, "50x5 60x5x2 70x4x4"), AUX), K(GM, 5, 5)]]],
+    [["Dzień 1", [...W(SQ, "55x5 65x4 75x3x2 85x2x4"), ...W(BP, "50x5 60x4 70x3x2 80x3x6"), K(DBB, 5, 10), K(SKULL, 5, 10), ...note1(W(SQ, "50x3 60x3 70x3 80x3x4"), AUX), K(GM, 5, 5)]],
+     ["Dzień 2", [...note1(W(DEFDL, "50x3x2 60x3x2 65x3x4", DL), "% maksa w martwym"), ...W(BP, "50x5 60x4 70x3x2 80x2x3 85x2x2 80x3x2"), K(DBB, 5, 10), ...note1(W(BLK, "60x4 70x4x2 80x3x2 90x2x3", DL), "% maksa w martwym"), K("barbell-lunge", 5, 5)]],
+     ["Dzień 3", [...W(SQ, "50x5 60x4 70x3x2 80x3x6"), ...W(BP, "50x5 60x4 70x3x2 80x3x7"), K(DBB, 5, 10), K(OHP, 5, 4), K(GM, 5, 5)]]],
+    [["Dzień 1", [...W(SQ, "50x5 60x4 70x3x2 80x3x5"), ...W(BP, "55x5 65x5 75x4x5"), K(DBB, 5, 10), K(SKULL, 5, 8), ...W(FS, "40x5x2 50x4x2 60x3x3"), K(GM, 5, 5)]],
+     ["Dzień 2", [...W(BP, "50x5 60x4 70x3x2 80x3x2 85x2x3"), ...W(DL, "50x3 60x3 70x3x2 80x3x2 85x2x3 80x2x3"), ...note1(W(BP, "50x5 60x5 70x5x4"), AUX), K(DBB, 5, 10)]],
+     ["Dzień 3", [...W(SQ, "50x5 60x4 70x3x2 80x3x6"), ...W(BP, "50x6 60x5 70x4x2 80x3x2 85x2x2 80x3x2 70x4 60x6 50x8"), K(DBB, 5, 10), K(SKULL, 5, 8), K(GM, 5, 5), K("leg-raises", 3, 10)]]],
+  ];
 
   const PROGRAMS = [
-    { id: "fbw5x5", level: "beg", kind: "linear", name: "5×5 FBW A/B", days: 3, lifts: [SQ, BP, DL, OHP, ROW],
-      desc: "Pełne ciało 3 razy w tygodniu, treningi A i B na zmianę (układ znany ze StrongLifts 5×5). Stały ciężar, który rośnie co tydzień, gdy zrobisz wszystkie powtórzenia.",
-      plan: [
-        ["Trening A", [L(SQ, 5, 5, 5, 0.85), L(BP, 5, 5, 2.5, 0.85), L(ROW, 5, 5, 2.5, 0.85)]],
-        ["Trening B", [L(SQ, 5, 5, 5, 0.85), L(OHP, 5, 5, 2.5, 0.85), L(DL, 1, 5, 5, 0.85)]],
-        ["Trening A", [L(SQ, 5, 5, 5, 0.85), L(BP, 5, 5, 2.5, 0.85), L(ROW, 5, 5, 2.5, 0.85)]],
-      ] },
-    { id: "gzclp", level: "beg", kind: "linear", name: "GZCLP · 4 dni", days: 4, lifts: [SQ, BP, DL, OHP],
-      desc: "Metoda Cody'ego Lefevera: każdego dnia jeden bój ciężko (T1, 5×3), drugi średnio (T2, 3×10) i lekkie ćwiczenie (T3, 3×15). Progresja liniowa.",
-      plan: [
-        ["Dzień 1", [L(SQ, 5, 3, 5, 1, "T1 · ostatnia seria: ile się da"), L(BP, 3, 10, 2.5, 0.75, "T2"), A("lat-pulldown", 3, 15, 8, "T3")]],
-        ["Dzień 2", [L(OHP, 5, 3, 2.5, 1, "T1 · ostatnia seria: ile się da"), L(DL, 3, 10, 5, 0.7, "T2"), A("single-arm-db-row", 3, 15, 8, "T3")]],
-        ["Dzień 3", [L(BP, 5, 3, 2.5, 1, "T1 · ostatnia seria: ile się da"), L(SQ, 3, 10, 5, 0.75, "T2"), A("lat-pulldown", 3, 15, 8, "T3")]],
-        ["Dzień 4", [L(DL, 5, 3, 5, 1, "T1 · ostatnia seria: ile się da"), L(OHP, 3, 10, 2.5, 0.75, "T2"), A("single-arm-db-row", 3, 15, 8, "T3")]],
-      ] },
-    { id: "531beg", level: "beg", kind: "531", name: "5/3/1 dla początkujących", days: 3, lifts: [SQ, BP, DL, OHP], fsl: true,
-      desc: "Program Jima Wendlera: 3 dni, dwa boje dziennie, ciężary w procentach Training maxa, cykl 4 tygodni (ostatni lżejszy). Po seriach głównych 5×5 lżej.",
+    { id: "fbw5x5", level: "beg", kind: "linear", name: "5×5 (StrongLifts)", days: 3, lifts: [SQ, BP, DL, OHP, ROW],
+      desc: "Pełne ciało 3 razy w tygodniu, treningi A i B na zmianę: tydzień A-B-A, następny B-A-B. Ciężar rośnie po każdym treningu, w którym zrobisz wszystkie powtórzenia (+2,5 kg, martwy +5 kg). 3 nieudane treningi z rzędu w jednym boju: zejdź o 10%.",
+      cycle: 2, weeks: rot([SL_A, SL_B], 3, 4) },
+    { id: "gzclp", level: "beg", kind: "linear", name: "GZCLP", days: 3, lifts: [SQ, BP, DL, OHP],
+      desc: "Metoda Cody'ego Lefevera: 4 treningi (A1, B1, A2, B2) po kolei, 3 razy w tygodniu. Każdy trening: bój ciężko (T1, 5×3), drugi bój średnio (T2, 3×10) i lżejsze ćwiczenie (T3, 3×15). Ciężar rośnie po każdym udanym treningu; gdy nie wychodzi, zmieniasz schemat serii (opis przy ćwiczeniu).",
+      cycle: 4, weeks: rot(GZ, 3, 4) },
+    { id: "531beg", level: "beg", kind: "531", name: "5/3/1 dla początkujących", days: 3, lifts: [SQ, BP, DL, OHP], fsl: true, cycleWeeks: 3,
+      desc: "Program Jima Wendlera: 3 dni, dwa boje dziennie w procentach Training maxa, cykl 3 tygodni bez lżejszego tygodnia. Po seriach głównych 5×5 lżej (FSL). Po każdym cyklu TM: +2,5 kg wyciskania, +5 kg przysiad i martwy. Akcesoria: 50–100 powtórzeń pchania, ciągnięcia i nóg/brzucha.",
       mains: [[SQ, BP], [DL, OHP], [BP, SQ]],
-      assist: [[A("dips", 3, 10, 8), A("lat-pulldown", 3, 10, 8), A("ab-wheel-rollout", 3, "MAX", 8)],
-               [A("pullup", 3, "MAX", 8), A("single-arm-db-row", 3, 10, 8), A("walking-lunge-dumbbell", 3, 10, 8)],
-               [A("dips", 3, 10, 8), A("seated-cable-row", 3, 10, 8), A("leg-raises", 3, "MAX", 8)]] },
-    { id: "531bbb", level: "mid", kind: "531", name: "5/3/1 Boring But Big", days: 4, lifts: [OHP, DL, BP, SQ], bbb: true,
-      desc: "Program Jima Wendlera: 4 dni, jeden bój dziennie w procentach Training maxa, potem 5×10 na 50% TM tego samego boju. Dużo objętości na siłę i masę.",
+      assist: [[K("leg-raises", 5, 10), K("chinups", 5, 10), K("push-up", 5, 15)],
+               [K("dips", 5, 10), K("inverted-row", 5, 10), K("bulgarian-split-squats", 5, 10)],
+               [K("leg-raises", 5, 10), K("pullup", 5, 10), K("push-up", 5, 15)]] },
+    { id: "ppl", level: "beg", kind: "linear", name: "Reddit PPL (Metallicadpa)", days: 6, lifts: [SQ, BP, DL, OHP, ROW],
+      desc: "Push, pull, nogi dwa razy w tygodniu (6 dni). Bój główny: progresja liniowa po każdym udanym treningu (+2,5 kg, martwy +5 kg), ostatnia seria ile się da. Akcesoria w zakresie powtórzeń: ciężar w górę, gdy dojdziesz do górnej granicy.",
+      cycle: 1, weeks: rep(PPL, 2) },
+    { id: "nsuns", level: "mid", kind: "pct", name: "nSuns 5/3/1 · 4 dni", days: 4, lifts: [BP, SQ, DL, OHP], tm: 0.9, label: "% Training maxa, progres co tydzień",
+      desc: "Dużo serii na bojach: 9 serii boju głównego i 8 drugiego. Seria „1+” decyduje, o ile podnieść Training max na następny tydzień (opis przy serii). OHP: +2,5 kg TM, gdy zrobisz wszystkie serie. Akcesoria dowolne, 2–3 na trening.",
+      weeks: rep(NSUNS, 4) },
+    { id: "531bbb", level: "mid", kind: "531", name: "5/3/1 Boring But Big", days: 4, lifts: [OHP, DL, BP, SQ], bbb: true, cycleWeeks: 4,
+      desc: "Program Jima Wendlera: 4 dni, jeden bój dziennie w procentach Training maxa, potem 5×10 na 50% TM tego samego boju. Cykl 4 tygodni, ostatni lżejszy. Po cyklu TM: +2,5 kg wyciskania, +5 kg przysiad i martwy.",
       mains: [[OHP], [DL], [BP], [SQ]],
-      assist: [[A("lat-pulldown", 5, 10, 8)], [A("leg-raises", 5, 10, 8)], [A("single-arm-db-row", 5, 10, 8)], [A("ab-wheel-rollout", 5, "MAX", 8)]] },
+      assist: [[K("chinups", 5, 10)], [K("leg-raises", 5, 15)], [K("single-arm-db-row", 5, 10)], [K("leg-curl-machine", 5, 10)]] },
+    { id: "phul", level: "mid", kind: "linear", name: "PHUL", days: 4, lifts: [SQ, BP, DL, OHP, ROW], label: "zakres powtórzeń, ciężar rośnie z wynikami",
+      desc: "Program Brandona Campbella: góra i dół dwa razy w tygodniu, dzień siłowy (3–5 powtórzeń) i dzień na masę (8–15). Każde ćwiczenie ma zakres powtórzeń: ciężar w górę, gdy dojdziesz do górnej granicy.",
+      cycle: 1, weeks: rep(PHUL, 4) },
+    { id: "candito", level: "mid", kind: "pct", name: "Candito · 6 tygodni", days: 5, lifts: [SQ, BP, DL], tm: 1, label: "% maksa, rozpiska na 6 tygodni",
+      desc: "Program Jonnie'ego Candito na siłę w trójboju: tydzień objętości, tydzień wytrzymałości siłowej, potem coraz ciężej aż do serii na 97,5% w 5. tygodniu. W 6. tygodniu lżej albo test nowych maksów. Procenty liczone od Twojego maksa.",
+      offs: { 5: [0, 1, 3, 4, 5], 4: [0, 1, 3, 4], 3: [0, 2, 4] }, weeks: CANDITO },
+    { id: "sheiko29", level: "mid", kind: "pct", name: "Sheiko #29", days: 3, lifts: [SQ, BP, DL], tm: 1, label: "% maksa, rozpiska na 4 tygodnie",
+      desc: "Blok przygotowawczy Borysa Szejki (4 tygodnie, 3 dni): dużo serii na umiarkowanym ciężarze (70–85%), wyciskanie na każdym treningu. Procenty od Twojego maksa; przysiad przedni od ok. 80% maksa w przysiadzie.",
+      extra: { [FS]: [SQ, 0.8] }, weeks: SHEIKO },
     { id: "rpe3", level: "mid", kind: "rpe", name: "Trójbój na RPE · 3 dni", days: 3, lifts: [SQ, BP, DL],
       desc: "Top set i serie zejściowe (−10%), dni ciężkie i lżejsze. Ciężar dobiera aplikacja z Twoich wyników (RPE). Blok 4 tygodni, ostatni lżejszy.",
       plan: [
@@ -1327,25 +1458,30 @@ const Starter = (() => {
       ] },
   ];
 
-  // 5/3/1: procenty TM i powtórzenia w tygodniach 1–4 (tydzień 4 = deload)
+  // 5/3/1: procenty TM i powtórzenia w tygodniach 1–4 (tydzień 4 = lżejszy)
   const W531 = [[65, 75, 85], [70, 80, 90], [75, 85, 95], [40, 50, 60]];
   const R531 = [[5, 5, 5], [3, 3, 3], [5, 3, 1], [5, 5, 5]];
   const strip = (x) => { const { top, back, acc, f, ...e } = x; return JSON.parse(JSON.stringify(e)); };
 
-  /** Buduje dni planu. w5: {exId: ciężar na 5 z 2 w zapasie}. roundTo, rpePct z silnika.
-   *  Zwraca {weeks: [[{name, entries}]], bases: {exId: TM}, e1rm: {exId: kg}, rpeBlock: bool}. */
+  /** Buduje tygodnie planu. w5: {exId: ciężar na 5 z 2 w zapasie}. roundTo, rpePct z silnika.
+   *  Zwraca {weeks: [[{name, entries}]], bases: {exId: TM}, e1rm: {exId: kg}, rpeBlock, cycle, live, offs}. */
   function build(prog, w5, roundTo, rpePct) {
-    const out = { weeks: [], bases: {}, e1rm: {}, rpeBlock: false };
+    const out = { weeks: [], bases: {}, e1rm: {}, rpeBlock: false, cycle: 0, live: false, offs: prog.offs || null };
+    const est = (ex) => w5[ex] / 0.811; // szacowany 1RM z 5 powtórzeń przy RPE 8
     if (prog.kind === "linear") {
-      out.weeks.push(prog.plan.map(([name, ents]) => ({ name, entries: ents.map((x) => {
+      // ciężar startowy tylko przy pierwszym wystąpieniu ćwiczenia (i poziomu T1/T2); dalej liczony na bieżąco z wyników
+      out.live = true; out.cycle = prog.cycle || 1;
+      const seen = new Set();
+      out.weeks = prog.weeks.map((days) => days.map(([name, ents]) => ({ name, entries: ents.map((x) => {
         const e = strip(x);
-        if (x.f) e.value = w5[x.exId] > 0 ? Math.max(20, roundTo(w5[x.exId] * x.f, 2.5)) : (x.f < 1 ? 20 : DEF[x.exId] || 20);
-        if (x.f && x.f < 1 && !(w5[x.exId] > 0)) e.value = x.exId === DL ? 40 : 20;
+        const key = x.exId + "|" + (x.tier || "");
+        if (x.f && !seen.has(key)) { seen.add(key); e.value = w5[x.exId] > 0 ? Math.max(20, roundTo(w5[x.exId] * x.f, 2.5)) : DEF[x.exId] || 20; }
         return e;
       }) })));
     } else if (prog.kind === "531") {
-      for (const ex of prog.lifts) if (w5[ex] > 0) out.bases[ex] = roundTo((w5[ex] / 0.811) * 0.9, 2.5); // TM = 90% szacowanego 1RM
-      for (let w = 0; w < 4; w++) {
+      for (const ex of prog.lifts) if (w5[ex] > 0) out.bases[ex] = roundTo(est(ex) * 0.9, 2.5); // TM = 90% szacowanego 1RM
+      const nw = prog.cycleWeeks || 4;
+      for (let w = 0; w < nw; w++) {
         out.weeks.push(prog.mains.map((lifts, di) => {
           const entries = [];
           for (const ex of lifts) {
@@ -1357,6 +1493,10 @@ const Starter = (() => {
           return { name: `Dzień ${di + 1}` + (w === 3 ? " · lżej" : ""), entries };
         }));
       }
+    } else if (prog.kind === "pct") {
+      for (const ex of prog.lifts) if (w5[ex] > 0) out.bases[ex] = roundTo(est(ex) * (prog.tm || 1), 2.5);
+      for (const [ex, [src, k]] of Object.entries(prog.extra || {})) if (out.bases[src]) out.bases[ex] = roundTo(out.bases[src] * k, 2.5);
+      out.weeks = prog.weeks.map((days) => days.map(([name, ents]) => ({ name, entries: ents.map(strip) })));
     } else {
       out.rpeBlock = true;
       for (const ex of prog.lifts) if (w5[ex] > 0) out.e1rm[ex] = Math.round((w5[ex] / rpePct(5, 8)) * 10) / 10;
@@ -1384,7 +1524,7 @@ const Starter = (() => {
     const s = `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`;
     return withDow ? `${DOW[d.getDay()]} ${s}` : s;
   };
-  const APP_VERSION = "0.40 (29.11.2026)"; // wstawia tools/build.py
+  const APP_VERSION = "0.41 (29.11.2026)"; // wstawia tools/build.py
   const MASCOT = "data:image/png;base64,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"; // logo Storklift (data URI z assets/logo-small.png, wstawia tools/build.py)
   // formularz Google ze zgłoszeniami; aplikacja sama wpisuje wersję i telefon (pola formularza: entry.*)
   const FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdYoIdUca2_XnEIrDSl7LDxyV-Q-695s4n1idyAw5myLxcqww/viewform?usp=pp_url";
@@ -1927,7 +2067,10 @@ const Starter = (() => {
     else if (e.type === "pct_e1rm") s = v != null ? `${F(v)}% e1RM${e.refEx && S.exercises[e.refEx] ? " " + esc(exName(e.refEx)) : ""}` : "% e1RM —";
     else if (e.type === "pct_max") s = v != null ? `${F(v)}% TM${e.refEx && S.exercises[e.refEx] ? " " + esc(exName(e.refEx)) : ""}` : "% TM —";
     else if (e.type === "pct_top") s = v != null ? `−${F(v)}% z top seta` : "% z top seta —";
-    else s = v != null ? (v === 0 ? "masa ciała" : e.prog && e.prog.m === "linear" ? `stały ciężar · +${F(e.prog.step, 2)} kg/tydz.` : "stały ciężar") : "ciężar dowolny";
+    else {
+      const pm = e.prog && e.prog.m, st = e.prog && F(e.prog.step, 2);
+      s = v === 0 ? "masa ciała" : pm === "linear" ? `+${st} kg po udanym treningu` : pm === "double" ? `+${st} kg po górnej granicy powt.` : v != null ? "stały ciężar" : "ciężar dowolny";
+    }
     if (e.type !== "rpe" && e.rpe) s += ` · RPE ${esc(String(e.rpe).replace(".", ","))}`;
     return s;
   }
@@ -1986,7 +2129,7 @@ const Starter = (() => {
           <div class="big" style="font-size:1.6rem;font-weight:800;line-height:1.15">Plan, ciężary i postęp w jednym miejscu.</div>
           <p class="muted" style="margin:0">Wybierz gotowy plan albo wpisz swój. Zapisujesz, co zrobiłeś, a aplikacja podpowiada ciężary na kolejne treningi i pokazuje, jak rośnie Twoja siła.</p>
         </div>
-        <button class="choice" data-act="startPlan"><b>Wybierz gotowy plan</b><span>Popularne, sprawdzone plany: 5×5, GZCLP, 5/3/1, a dla trenujących dłużej także plany na RPE. Wpisujesz tylko ciężary na start.</span></button>
+        <button class="choice" data-act="startPlan"><b>Wybierz gotowy plan</b><span>Popularne, sprawdzone plany: 5×5, GZCLP, 5/3/1, PPL, nSuns, PHUL, Candito, Sheiko i plany na RPE. Wpisujesz tylko ciężary na start.</span></button>
         <button class="choice" data-act="newPlan"><b>Mam własny plan</b><span>Np. od trenera. Wpiszesz go sam: dni, ćwiczenia, serie, powtórzenia i RPE.</span></button>
         <button class="choice" data-act="sheetIntro"><b>Mam plan w arkuszu</b><span>Excel albo Google Sheets: przepisz plan do naszego szablonu i wczytaj go.</span></button>
         <button class="choice" data-act="importJson"><b>Wczytaj kopię</b><span>Przenosisz dane z innego telefonu albo z wersji w Claude.</span></button>
@@ -2994,28 +3137,30 @@ const Starter = (() => {
 
   // ---- plan na start: wybór z katalogu popularnych planów + ciężary startowe
   const startCtx = { step: "pick", prog: null };
-  const KIND_LABEL = { linear: "stały ciężar, rośnie co tydzień", "531": "% Training maxa, cykl 4 tygodni", rpe: "RPE, ciężar dobiera aplikacja" };
+  const KIND_LABEL = { linear: "stały ciężar, rośnie po każdym treningu", "531": "% Training maxa, cykl 3–4 tygodni", pct: "% maksa, gotowa rozpiska", rpe: "RPE, ciężar dobiera aplikacja" };
+  const kindLabel = (p) => p.label || KIND_LABEL[p.kind];
   function sheetStart(replace) {
     const sc = startCtx;
     if (sc.step === "pick" || !sc.prog) {
-      const card = (p) => `<button class="choice" data-act="startPick" data-v="${p.id}"><b>${esc(p.name)}</b><span class="meta">${p.days} dni w tygodniu · ${KIND_LABEL[p.kind]}</span><span>${esc(p.desc)}</span></button>`;
+      const card = (p) => `<button class="choice" data-act="startPick" data-v="${p.id}"><b>${esc(p.name)}</b><span class="meta">${p.days} dni w tygodniu · ${kindLabel(p)}</span><span>${esc(p.desc)}</span></button>`;
       openSheet(`<div><h3>Wybierz plan</h3><div class="sub">Sprawdzone, popularne plany. Każdy możesz potem zmienić: ćwiczenia, serie, powtórzenia.</div></div>
         <div class="welcome" style="display:grid;gap:10px"><div class="label">Zaczynam (trenuję do roku)</div>${Starter.PROGRAMS.filter((p) => p.level === "beg").map(card).join("")}
         <div class="label" style="margin-top:6px">Trenuję dłużej (ponad rok)</div>${Starter.PROGRAMS.filter((p) => p.level === "mid").map(card).join("")}</div>`, { replace: !!replace });
       return;
     }
     const p = Starter.PROGRAMS.find((x) => x.id === sc.prog);
-    const need = p.kind === "531";
-    const hint = p.kind === "linear" ? "Plan wystartuje od ok. 85% tego ciężaru, żeby był zapas na progres. Puste pole: start od pustego gryfu (martwy ciąg 40 kg)."
-      : p.kind === "531" ? "Z tego aplikacja wyliczy Training max (ok. 90% Twojego maksa), od którego liczą się wszystkie procenty. Pola są potrzebne."
+    const need = p.kind === "531" || p.kind === "pct";
+    const hint = p.kind === "linear" ? "Z tego aplikacja ustawi ciężar na pierwszy trening, z zapasem na progres. Puste pole: start od pustego gryfu (martwy ciąg 40 kg)."
+      : p.kind === "531" || (p.kind === "pct" && p.tm < 1) ? "Z tego aplikacja wyliczy Training max (ok. 90% Twojego maksa), od którego liczą się wszystkie procenty. Pola są potrzebne."
+      : p.kind === "pct" ? "Z tego aplikacja oszacuje Twój maks (1RM), od którego liczą się wszystkie procenty. Pola są potrzebne. Znasz swój maks? Popraw go potem w Training max."
       : "Dzięki temu podpowiedzi będą od pierwszego treningu. Bez tego w 1. tygodniu dobierzesz ciężar sam, a aplikacja nauczy się z Twoich wyników.";
-    openSheet(`<div><h3>${esc(p.name)}</h3><div class="sub">${p.days} dni w tygodniu · ${KIND_LABEL[p.kind]}</div></div>
+    openSheet(`<div><h3>${esc(p.name)}</h3><div class="sub">${p.days} dni w tygodniu · ${kindLabel(p)}</div></div>
       <p class="small muted" style="margin:0">${esc(p.desc)}</p>
       <label class="field"><span>Pierwszy trening</span><input class="input" id="st-date" type="date" value="${nextMonday(today())}"></label>
       <div class="field"><span>Ciężar, z którym robisz 5 powtórzeń i masz jeszcze 2 w zapasie ${need ? "" : '<span class="muted small">(opcjonalnie)</span>'}</span>
         <span class="small muted">${hint}</span>
         <div class="row2">${p.lifts.map((id) => `<label class="field"><span>${esc((S.exercises[id] || Starter.library()[id] || {}).name || id)}</span><input class="input num st-lift" data-ex="${id}" inputmode="decimal" placeholder="kg"></label>`).join("")}</div></div>
-      ${p.kind === "linear" ? `<p class="small muted" style="margin:0">Na start dostajesz pierwszy tydzień. Kolejny dodasz przyciskiem „+ tydzień”: ciężar wzrośnie tam, gdzie zrobiłeś wszystkie powtórzenia, a zostanie, gdzie nie.</p>` : ""}
+      ${p.kind === "linear" ? `<p class="small muted" style="margin:0">Ciężar na każdy trening liczy się na bieżąco z Twojego ostatniego wyniku: rośnie, gdy zrobisz wszystkie powtórzenia, zostaje, gdy nie. Kolejne tygodnie dodasz przyciskiem „+ tydzień”.</p>` : ""}
       <div class="btn-row"><button class="btn primary" data-act="createStarter">Utwórz plan</button></div>
       <div class="btn-row"><button class="btn" data-act="startBack">← Inny plan</button></div>`, { replace: !!replace });
   }
@@ -3023,7 +3168,7 @@ const Starter = (() => {
     const p = Starter.PROGRAMS.find((x) => x.id === startCtx.prog); if (!p) return;
     const w5 = {};
     $$(".st-lift").forEach((inp) => { const v = parseNum(inp.value); if (v > 0) w5[inp.dataset.ex] = v; });
-    if (p.kind === "531" && p.lifts.some((id) => !(w5[id] > 0))) { toast("Wpisz ciężary dla wszystkich bojów — z nich liczy się Training max."); return; }
+    if ((p.kind === "531" || p.kind === "pct") && p.lifts.some((id) => !(w5[id] > 0))) { toast("Wpisz ciężary dla wszystkich bojów — z nich liczy się Training max."); return; }
     const built = Starter.build(p, w5, E.roundTo, E.rpePct);
     const lib = Starter.library();
     for (const w of built.weeks) for (const d of w) for (const e of d.entries) { if (!S.exercises[e.exId] && lib[e.exId]) S.exercises[e.exId] = lib[e.exId]; if (S.exercises[e.exId]) S.exercises[e.exId].used = true; }
@@ -3031,9 +3176,11 @@ const Starter = (() => {
     const start = ($("#st-date") && $("#st-date").value) || nextMonday(today());
     const planId = "p" + E.uid();
     S.plans.push({ id: planId, name: p.name, created: today(), ...(Object.keys(built.bases).length ? { bases: built.bases } : {}) });
-    const offs = DAY_OFFSETS[p.days] || DAY_OFFSETS[3];
-    const mkWeek = (days, wi) => ({ days: days.map((d, i) => ({ id: E.uid(), name: d.name, date: E.addDays(start, wi * 7 + offs[i]), entries: d.entries.map((e) => ({ ...e, id: E.uid(), log: null })) })) });
+    const offsFor = (n) => (built.offs && built.offs[n]) || DAY_OFFSETS[n] || DAY_OFFSETS[3];
+    const mkWeek = (days, wi) => ({ days: days.map((d, i) => ({ id: E.uid(), name: d.name, date: E.addDays(start, wi * 7 + offsFor(days.length)[i]), entries: d.entries.map((e) => ({ ...e, id: E.uid(), log: null })) })) });
     const b = { id: "b" + E.uid(), planId, name: "Blok 1", start, weeks: built.weeks.map(mkWeek) };
+    if (built.live) b.live = true; // ciężar liczony na bieżąco z wyników (plany liniowe)
+    if (built.cycle > 1) b.cycle = built.cycle; // rotacja treningów: „+ tydzień” bierze tydzień sprzed cyklu
     if (built.rpeBlock) {
       // RPE: 3 tygodnie z progresją RPE, tydzień 4 lżejszy (top sety jak w tyg. 1, bez serii zejściowych, akcesoria −1 seria)
       const w1 = b.weeks[0];
@@ -3157,19 +3304,13 @@ const Starter = (() => {
   let weekDraft = null;
   function sheetAddWeek() {
     const b = block(); if (!b || !b.weeks.length) return;
-    const last = b.weeks[b.weeks.length - 1];
-    const whys = {};
-    const week = {
-      days: last.days.map((d) => ({
-        id: E.uid(), name: d.name, date: E.addDays(d.date, 7),
-        entries: d.entries.map((e) => { const r = E.progressEntry(e, S.settings); whys[r.entry.id] = r.why; return r.entry; }),
-      })),
-    };
+    const { week, whys, from } = E.nextWeekDraft(b, S.settings);
+    const last = b.weeks[from - 1];
     weekDraft = { blockId: b.id, week, removed: new Set() };
-    const notLogged = last.days.reduce((a, d) => a + d.entries.filter((e) => !e.log).length, 0);
+    const notLogged = b.live ? 0 : last.days.reduce((a, d) => a + d.entries.filter((e) => !e.log).length, 0);
     const days = week.days.map((d, di) => `<div class="nw-day ${dayClass(di)}"><div class="nw-day-head"><b>${esc(d.name)}</b> <span>${esc(fmtDate(d.date))}</span></div>
       ${d.entries.map((e) => nwRow(e, whys[e.id])).join("") || '<p class="small muted" style="margin:6px 0">Brak ćwiczeń.</p>'}</div>`).join("");
-    openSheet(`<div><h3>Tydzień ${b.weeks.length + 1}</h3><div class="sub">Zbudowany z tygodnia ${b.weeks.length} według metod progresji, daty +7 dni. Popraw liczby przed dodaniem albo pomiń ćwiczenie (✕).</div></div>
+    openSheet(`<div><h3>Tydzień ${b.weeks.length + 1}</h3><div class="sub">Zbudowany z tygodnia ${from} według metod progresji${b.cycle > 1 ? " (kolejność treningów jak w planie)" : ""}, daty +${7 * (b.weeks.length - from + 1)} dni. Popraw liczby przed dodaniem albo pomiń ćwiczenie (✕).</div></div>
       ${notLogged ? `<div class="banner warn">W tygodniu ${b.weeks.length} ${notLogged} ${notLogged === 1 ? "wpis nie ma" : "wpisów nie ma"} wyniku. Progresja kg (liniowa, double) zostawi tam ciężar bez zmian.</div>` : ""}
       <div class="nw-list">${days}</div>
       <div class="btn-row"><button class="btn primary" data-act="createWeek">Dodaj tydzień ${b.weeks.length + 1}</button></div>`);
@@ -3186,10 +3327,10 @@ const Starter = (() => {
         <span>×</span>
         <input class="input nw-in nw-r" id="nw-${esc(e.id)}-reps" value="${esc(e.reps || "")}" aria-label="Powtórzenia">
         ${pre ? `<span>${pre}</span>` : ""}
-        <input class="input nw-in nw-v" id="nw-${esc(e.id)}-val" inputmode="decimal" value="${v != null ? F(v, 2) : ""}" placeholder="${e.type === "kg" ? "dobierz" : ""}" aria-label="${e.type === "rpe" ? "RPE" : e.type === "kg" ? "Ciężar" : "Procent"}">
+        <input class="input nw-in nw-v" id="nw-${esc(e.id)}-val" inputmode="decimal" value="${v != null ? F(v, 2) : ""}" placeholder="${e.type === "kg" ? (e.prog && (e.prog.m === "linear" || e.prog.m === "double") ? "auto" : "dobierz") : ""}" aria-label="${e.type === "rpe" ? "RPE" : e.type === "kg" ? "Ciężar" : "Procent"}">
         ${unit ? `<span>${unit}</span>` : ""}
       </div>
-      <div class="nw-why${changed ? " up" : ""}">${esc(why || "bez zmian")}</div>
+      <div class="nw-why${changed && !/bieżąco/.test(why) ? " up" : ""}">${esc(why || "bez zmian")}</div>
     </div>`;
   }
   function createWeek() {

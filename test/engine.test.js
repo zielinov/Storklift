@@ -100,6 +100,22 @@ ok(E.parseReps("6.2").kind === "list", "6.2 to lista powtórzeń");
   ok(E.lastLogBefore(st, "lat", "2026-11-20").log.kg === 66, "ostatni wynik przed datą");
 }
 
+// plany z rotacją (5×5 A/B, GZCLP): poziom T1/T2, ciężar startowy, „+ tydzień” z tygodnia sprzed cyklu
+{
+  const e = (id, tier, value, log) => ({ id, exId: "sq", sets: "5", reps: "3", type: "kg", value, rpe: null, prog: { m: "linear", step: 5 }, tier, log: log || null });
+  const d1 = { id: "d1", date: "2026-12-01", entries: [e("a", "T1", 90), e("b", "T2", 70)] };
+  const d2 = { id: "d2", date: "2026-12-03", entries: [e("c", "T1", null), e("d", "T2", null)] };
+  const b = { id: "B", live: true, cycle: 2, weeks: [{ days: [d1] }, { days: [d2] }] };
+  const st = { settings: {}, plans: [], exercises: { sq: { id: "sq" } }, blocks: [b] };
+  ok(E.suggest(st, { b, wi: 1, d: d2, di: 0, e: d2.entries[0] }).kg === 90, "bez wyniku: ciężar startowy T1");
+  ok(E.suggest(st, { b, wi: 1, d: d2, di: 0, e: d2.entries[1] }).kg === 70, "bez wyniku: ciężar startowy T2");
+  d1.entries[0].log = { kg: 90, reps: 3, at: "2026-12-01" };
+  ok(E.suggest(st, { b, wi: 1, d: d2, di: 0, e: d2.entries[0] }).kg === 95, "T1 po udanym treningu +5");
+  ok(E.suggest(st, { b, wi: 1, d: d2, di: 0, e: d2.entries[1] }).kg === 70, "T2 nie bierze wyniku z T1");
+  const dr = E.nextWeekDraft(b);
+  ok(dr.from === 1 && dr.week.days[0].date === "2026-12-15" && dr.week.days[0].entries[0].value === null && dr.week.days[0].entries[0].tier === "T1", "cykl 2: tydzień z tygodnia 1, ciężar na bieżąco, poziom zostaje");
+}
+
 // --- kalkulator talerzy
 ok(JSON.stringify(E.plates(142.5)) === JSON.stringify([25, 25, 10, 1.25]), "talerze 142,5 kg");
 
