@@ -449,16 +449,15 @@
     }
     if (A.codeSent) {
       return `<div class="card" style="display:grid;gap:10px" id="acct"><div class="label">Konto</div>
-        <p class="small" style="margin:0">Wysłaliśmy link na <b>${esc(A.email)}</b>. Otwórz tę wiadomość <b>na tym urządzeniu</b> i kliknij link w niej — aplikacja zaloguje się sama. Mail może trafić do spamu.</p>
-        <details${A.codeTried ? " open" : ""}><summary class="small">Mam kod z maila</summary>
-          <div style="display:grid;gap:8px;margin-top:8px"><label class="field"><span>Kod z maila</span><input class="input" id="ac-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="np. 123456"></label>
-          <div class="btn-row"><button class="btn primary" data-act="acVerify"${A.sending ? " disabled" : ""}>Zaloguj</button></div></div></details>
+        <p class="small" style="margin:0">Wysłaliśmy maila na <b>${esc(A.email)}</b>. Wpisz kod z wiadomości albo kliknij w niej „Zaloguj się”. Mail może trafić do spamu.</p>
+        <label class="field"><span>Kod z maila</span><input class="input num" id="ac-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="np. 123456"></label>
+        <div class="btn-row"><button class="btn primary" data-act="acVerify"${A.sending ? " disabled" : ""}>Zaloguj</button></div>
         <div class="btn-row"><button class="btn" data-act="acBack">Zmień adres albo wyślij ponownie</button></div></div>`;
     }
     return `<div class="card" style="display:grid;gap:10px" id="acct"><div class="label">Konto</div>
-      <p class="small muted" style="margin:0">Bez konta dane są tylko w tym telefonie. Po zalogowaniu trafiają też na serwer: nie zgubisz ich przy zmianie telefonu i zobaczysz je na komputerze. Bez hasła — dostaniesz link na maila.</p>
+      <p class="small muted" style="margin:0">Bez konta dane są tylko w tym telefonie. Po zalogowaniu trafiają też na serwer: nie zgubisz ich przy zmianie telefonu i zobaczysz je na komputerze. Bez hasła — dostaniesz na maila kod i link.</p>
       <label class="field"><span>E-mail</span><input class="input" id="ac-email" type="email" inputmode="email" autocomplete="email" value="${esc(A.email)}" placeholder="ty@przyklad.pl"></label>
-      <div class="btn-row"><button class="btn primary" data-act="acSend"${A.sending ? " disabled" : ""}>Wyślij link logowania</button></div></div>`;
+      <div class="btn-row"><button class="btn primary" data-act="acSend"${A.sending ? " disabled" : ""}>Wyślij kod logowania</button></div></div>`;
   }
   function sheetConflict() {
     const c = Acct.conflict; if (!c) return;
