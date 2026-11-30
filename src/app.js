@@ -890,6 +890,8 @@
   const restLeft = () => (WK && WK.rest ? Math.round((WK.rest.end - Date.now()) / 1000) : null);
   const fmtRest = (sec) => (sec < 0 ? "+" : "") + fmtDur(Math.abs(sec) * 1000);
   function restPill() {
+    // na ekranie Minutnik czas jest na tarczy, więc w pasku strzałka powrotu do planu dnia
+    if (WK.view === "timer") return `<button class="wk-rest idle" data-act="wkView" data-v="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Plan</button>`;
     const left = restLeft();
     if (left == null) return `<button class="wk-rest idle" data-act="restGo">${CLOCK_ICON}Przerwa</button>`;
     // po czasie (czerwone) dotknięcie zeruje minutnik; w trakcie przerwy otwiera ekran Minutnik
