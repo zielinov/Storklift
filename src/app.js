@@ -724,9 +724,9 @@
 
   // ---- tryb treningu: jeden dzień, własny dolny pasek, podsumowanie. Trwający trening pamiętany w localStorage.
   const WK_KEY = "trening-workout";
-  let WK = null; // {b: id bloku, d: id dnia, t0: ms startu, view: "plan"|"cam"|"timer"}
+  let WK = null; // {b: id bloku, d: id dnia, t0: ms startu, view: "plan"|"cam"|"timer", rest?: {end, dur, main, ex, done}}
   try { const w = JSON.parse(localStorage.getItem(WK_KEY) || "null"); if (w && w.b && w.d && w.t0) WK = { view: "plan", ...w }; } catch { }
-  function wkSave() { try { if (WK) localStorage.setItem(WK_KEY, JSON.stringify({ b: WK.b, d: WK.d, t0: WK.t0, view: WK.view })); else localStorage.removeItem(WK_KEY); } catch { } }
+  function wkSave() { try { if (WK) localStorage.setItem(WK_KEY, JSON.stringify({ b: WK.b, d: WK.d, t0: WK.t0, view: WK.view, rest: WK.rest || null })); else localStorage.removeItem(WK_KEY); } catch { } }
   function wkCtx() {
     if (!WK) return null;
     const b = S.blocks.find((x) => x.id === WK.b); if (!b) return null;
@@ -750,13 +750,12 @@
   function viewWorkout(c) {
     const ds = daySets(c.d), pct = ds.plan ? Math.round((ds.done / ds.plan) * 100) : 0;
     const top = `<div class="wk-top"><div class="wk-row"><div class="wk-k"><span class="wk-live">● Trening w toku · <span id="wk-time" class="num">${fmtDur(Date.now() - WK.t0)}</span></span>
-        <span class="wk-name">${esc(c.d.name)}</span></div><span class="wk-sets"><b class="num">${ds.done}</b>/${ds.plan} serii</span></div>
+        <span class="wk-name">${esc(c.d.name)}</span></div><span class="wk-sets"><b class="num">${ds.done}</b>/${ds.plan} serii</span>${restPill()}</div>
       <div class="wk-bar" role="progressbar" aria-label="Postęp serii" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div></div>`;
     let body;
     if (WK.view === "cam") body = `<div class="card wk-soon"><div class="wk-cam"><span>podgląd kamery</span></div>
         <p class="small muted" style="margin:0">Wkrótce: nagrywanie serii prosto z treningu. Nagranie zapisze się przy serii (ćwiczenie, ciężar, data). Najpierw sprawdzimy na telefonie, czy muzyka gra dalej w czasie nagrywania.</p></div>`;
-    else if (WK.view === "timer") body = `<div class="card wk-soon"><div class="wk-clock"><span class="num">0:00</span><small>przerwa</small></div>
-        <p class="small muted" style="margin:0">Wkrótce: minutnik przerw. Ruszy sam po zapisaniu serii i będzie liczył także wtedy, gdy wyjdziesz z aplikacji.</p></div>`;
+    else if (WK.view === "timer") body = viewTimer();
     else body = viewDay(c.b, c.wi, c.d, c.di);
     return top + `<div class="stack">${body}</div>`;
   }
@@ -803,7 +802,7 @@
   function wkFinishNow() {
     const c = wkCtx();
     ui.summary = c ? wkSummary(c) : null;
-    WK = null; wkSave(); closeSheet(true);
+    WK = null; restArm(); wkSave(); closeSheet(true);
     ui.tab = ui.summary ? "summary" : "home"; render(); window.scrollTo(0, 0);
   }
   function wkAskFinish(always) {
@@ -814,7 +813,94 @@
       <button class="btn primary" data-act="wkFinishYes">Zakończ trening</button>
       <button class="btn" data-act="wkStay">Wróć do treningu</button>`);
   }
-  setInterval(() => { const t = document.getElementById("wk-time"); if (t && WK) t.textContent = fmtDur(Date.now() - WK.t0); }, 1000);
+  setInterval(() => { const t = document.getElementById("wk-time"); if (t && WK) t.textContent = fmtDur(Date.now() - WK.t0); restTick(); }, 1000);
+
+  // ---- minutnik przerw: rusza sam po zapisaniu wyniku w trybie treningu (albo przyciskiem „Przerwa”).
+  // Koniec przerwy zapamiętany jako godzina (WK.rest.end), więc liczy dobrze także po wyjściu z aplikacji i powrocie.
+  // Domyślne czasy osobno dla bojów głównych (ćwiczenia startowe / T1 / main) i pozostałych; ostatni wybór zostaje w ustawieniach.
+  const REST_MAIN = [90, 120, 180, 240, 300], REST_ACC = [45, 60, 90, 120, 180];
+  const restDef = (main) => Number(main ? S.settings.restMain : S.settings.restAcc) || (main ? 180 : 90);
+  const isMainEntry = (e) => !!e && ((S.exercises[e.exId] || {}).comp || e.tier === "T1" || e.tier === "main");
+  let restTimer = 0;
+  function restArm() {
+    clearTimeout(restTimer); restTimer = 0;
+    if (!WK || !WK.rest || WK.rest.done) return;
+    restTimer = setTimeout(restRing, Math.max(0, WK.rest.end - Date.now()) + 50);
+  }
+  function restStart(e) {
+    if (!WK) return;
+    const main = e ? isMainEntry(e) : (WK.rest ? WK.rest.main : true), dur = restDef(main);
+    WK.rest = { end: Date.now() + dur * 1000, dur, main, ex: e ? exName(e.exId) : (WK.rest && WK.rest.ex) || null, done: false };
+    wkSave(); restArm();
+  }
+  function restRing() {
+    if (!WK || !WK.rest || WK.rest.done) return;
+    if (Date.now() < WK.rest.end - 200) { restArm(); return; }
+    WK.rest.done = true; wkSave();
+    try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); } catch { }
+    if (!document.hidden) { restBeep(); toast("Koniec przerwy. Czas na kolejną serię."); }
+    else restNotify();
+    render();
+  }
+  let audioCtx = null;
+  // dźwięk na telefonie wymaga wcześniejszego dotknięcia: „odblokowujemy” go przy zapisie lub starcie przerwy
+  function restBeepPrime() { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); } catch { } }
+  function restBeep() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      [0, 0.25, 0.5].forEach((t) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain(), at = audioCtx.currentTime + t;
+        o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.3, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18);
+        o.start(at); o.stop(at + 0.2);
+      });
+    } catch { }
+  }
+  const canNotify = () => !window.claude && Store.mode !== "cloud" && "Notification" in window && "serviceWorker" in navigator && /^https?:$/.test(location.protocol);
+  function restNotify() {
+    if (!canNotify() || Notification.permission !== "granted") return;
+    const body = "Czas na kolejną serię." + (WK && WK.rest && WK.rest.ex ? ` (${WK.rest.ex})` : "");
+    navigator.serviceWorker.ready.then((r) => r.showNotification("Koniec przerwy", { body, tag: "storklift-rest", renotify: true, vibrate: [300, 150, 300, 150, 300], icon: "icon-192.png", badge: "icon-192.png" })).catch(() => { });
+  }
+  // minutnik: pozostały czas (ujemny = po czasie)
+  const restLeft = () => (WK && WK.rest ? Math.round((WK.rest.end - Date.now()) / 1000) : null);
+  const fmtRest = (sec) => (sec < 0 ? "+" : "") + fmtDur(Math.abs(sec) * 1000);
+  function restPill() {
+    const left = restLeft();
+    if (left == null) return `<button class="wk-rest idle" data-act="restGo">Przerwa ▸</button>`;
+    return `<button class="wk-rest${left <= 0 ? " over" : ""}" data-act="wkView" data-v="timer"><span class="num" id="wk-rest">${fmtRest(left)}</span><small>przerwa</small></button>`;
+  }
+  function restTick() {
+    if (!WK) return;
+    const left = restLeft();
+    // po 10 minutach po czasie minutnik sam znika
+    if (left != null && left < -600) { WK.rest = null; wkSave(); render(); return; }
+    const pill = document.getElementById("wk-rest"); if (pill) { pill.textContent = left == null ? "" : fmtRest(left); pill.parentElement.classList.toggle("over", left <= 0); }
+    const big = document.getElementById("rest-big"); if (big) big.textContent = left == null ? fmtDur(restDef(true) * 1000) : fmtRest(left);
+    const ring = document.getElementById("rest-ring");
+    if (ring) { const frac = left == null || left <= 0 ? 1 : Math.min(1, left / WK.rest.dur); ring.style.strokeDashoffset = String(Math.round((1 - frac) * 1000) / 1000 * 100); ring.classList.toggle("over", left != null && left <= 0); }
+  }
+  function viewTimer() {
+    const r = WK.rest, left = restLeft(), frac = left == null || left <= 0 ? 1 : Math.min(1, left / r.dur);
+    const chips = (list, main) => list.map((v) => `<button data-act="restPreset" data-v="${v}" data-main="${main ? 1 : ""}" aria-pressed="${restDef(main) === v}">${fmtDur(v * 1000)}</button>`).join("");
+    const notify = canNotify() && Notification.permission === "default" ? `<button class="btn" data-act="restPerm">Włącz powiadomienie o końcu przerwy</button>
+        <p class="small muted" style="margin:-0.375rem 0 0">Przyda się, gdy wyjdziesz z aplikacji albo zablokujesz telefon.</p>`
+      : canNotify() && Notification.permission === "denied" ? `<p class="small muted" style="margin:0">Powiadomienia są wyłączone w ustawieniach telefonu, więc po wyjściu z aplikacji minutnik nie da znać. Po powrocie pokaże dobry czas.</p>`
+      : !canNotify() ? `<p class="small muted" style="margin:0">Tutaj minutnik zadzwoni i zawibruje tylko przy otwartej aplikacji. W aplikacji zainstalowanej na telefonie może też wysłać powiadomienie.</p>` : "";
+    return `<div class="card rest">
+      <div class="rest-k">${left == null ? "Przerwa" : left > 0 ? "Przerwa" : "Koniec przerwy"}${r && r.ex ? ` · po: ${esc(r.ex)}` : ""}</div>
+      <div class="rest-dial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" pathLength="100" class="rest-bg"/>
+        <circle cx="60" cy="60" r="52" pathLength="100" id="rest-ring" class="rest-fg${left != null && left <= 0 ? " over" : ""}" style="stroke-dashoffset:${(1 - frac) * 100}"/></svg>
+        <span class="num" id="rest-big" role="timer" aria-live="off">${left == null ? fmtDur(restDef(true) * 1000) : fmtRest(left)}</span></div>
+      ${left == null ? `<button class="btn primary" data-act="restGo">Zacznij przerwę</button>`
+        : `<div class="row3"><button class="btn" data-act="restAdd" data-v="-15">−15 s</button><button class="btn" data-act="restAdd" data-v="15">+15 s</button><button class="btn" data-act="restGo">Od nowa</button></div>
+        <button class="btn" data-act="restSkip">${left > 0 ? "Pomiń przerwę" : "Wyłącz minutnik"}</button>`}
+      <p class="small muted" style="margin:0">Minutnik rusza sam po zapisaniu wyniku.</p>
+      </div>
+      <div class="card rest-set"><div class="label">Przerwa po bojach głównych</div><div class="chips">${chips(REST_MAIN, true)}</div>
+      <div class="label">Po pozostałych ćwiczeniach</div><div class="chips">${chips(REST_ACC, false)}</div>${notify}</div>`;
+  }
 
   function viewDay(b, wi, d, di) {
     const total = d.entries.length, done = d.entries.filter((e) => e.log).length;
@@ -2805,6 +2891,23 @@
     wkGo(el) { const c = ctxOf(refFrom(el)); if (c.b && c.d) wkStart(c.b, c.wi, c.di); },
     wkView(el) { if (!WK) return; WK.view = el.dataset.v; wkSave(); closeSheet(true); render(); window.scrollTo(0, 0); },
     wkFinish() { wkAskFinish(); },
+    restGo() { restStart(null); restBeepPrime(); render(); },
+    restAdd(el) {
+      if (!WK || !WK.rest) return;
+      const d = Number(el.dataset.v), now = Date.now();
+      WK.rest.end = d > 0 ? Math.max(now, WK.rest.end) + d * 1000 : Math.max(now, WK.rest.end + d * 1000); WK.rest.dur = Math.max(15, WK.rest.dur + d);
+      WK.rest.done = WK.rest.done && WK.rest.end <= now;
+      wkSave(); restArm(); render();
+    },
+    restSkip() { if (!WK) return; WK.rest = null; wkSave(); restArm(); render(); },
+    restPreset(el) {
+      const v = Number(el.dataset.v), main = !!el.dataset.main;
+      S.settings[main ? "restMain" : "restAcc"] = v; Store.touchMeta();
+      // trwająca przerwa tego rodzaju dostaje nowy czas od momentu startu
+      if (WK && WK.rest && WK.rest.main === main) { const start = WK.rest.end - WK.rest.dur * 1000; WK.rest.dur = v; WK.rest.end = start + v * 1000; WK.rest.done = false; if (WK.rest.end <= Date.now()) WK.rest.end = Date.now(); wkSave(); restArm(); }
+      render();
+    },
+    restPerm() { try { Notification.requestPermission().then(() => render()); } catch { } },
     wkFinishYes() { wkFinishNow(); },
     wkStay() { closeSheet(); },
     wkDone() { ui.summary = null; ui.tab = "home"; render(); window.scrollTo(0, 0); },
@@ -2962,6 +3065,8 @@
       if ($("#f-skip") && $("#f-skip").checked) c.e.skip = true; else delete c.e.skip;
       Store.touchBlock(c.b.id);
       closeSheet();
+      // tryb treningu: po zapisie rusza przerwa (chyba że to było ostatnie ćwiczenie dnia)
+      if (WK && c.d.id === WK.d && c.d.entries.some((x) => !x.log)) { restStart(c.e); restBeepPrime(); render(); }
       const flag = flaggedEntries().get(c.e.id);
       const noRpe = rpe == null && kg != null && kg > 0 && needRpe(c.e) && !(S.exercises[c.e.exId] || {}).bw;
       const prAsk = kg > 0 && reps === 1 && !(S.exercises[c.e.exId] || {}).bw
@@ -3219,6 +3324,9 @@
   // ---------------------------------------------------------------- start
   try { const u = JSON.parse(localStorage.getItem("trening-ui") || "{}"); if (u.ex) ui.ex = u.ex; if (u.planId) ui.planId = u.planId; if (u.pos && typeof u.pos === "object") ui.pos = u.pos; if (u.exGroup) ui.exGroup = u.exGroup; } catch { }
   render();
+  restArm();
+  // po powrocie do aplikacji: dokończ przerwę, która minęła w tle, i odśwież czas
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && WK && WK.rest) { if (!WK.rest.done && Date.now() >= WK.rest.end) { WK.rest.done = true; wkSave(); render(); } restTick(); restArm(); } });
   Store.connect();
 })();
 

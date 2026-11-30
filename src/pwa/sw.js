@@ -1,5 +1,5 @@
 // Działanie bez internetu: najpierw sieć (świeża wersja), a bez sieci kopia z pamięci telefonu.
-const CACHE = "storklift-v4";
+const CACHE = "storklift-v5";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./manifest-dark.webmanifest", "./manifest-pomost.webmanifest", "./manifest-notes.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
@@ -13,4 +13,9 @@ self.addEventListener("fetch", (e) => {
       .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {}); return res; })
       .catch(() => caches.match(e.request).then((r) => r || (e.request.mode === "navigate" ? caches.match("./index.html") : undefined)))
   );
+});
+// minutnik przerw: dotknięcie powiadomienia „Koniec przerwy” otwiera aplikację
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((ws) => (ws.length ? ws[0].focus() : self.clients.openWindow("./"))));
 });

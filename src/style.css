@@ -522,9 +522,24 @@ body.in-wk .tabbar-wk { display: grid; }
 .wk-bar i { display: block; height: 100%; background: #e63946; border-radius: inherit; transition: width .3s; }
 .wk-soon { display: grid; gap: 0.875rem; }
 .wk-cam { height: 22rem; border-radius: var(--r-md); background: #1b1d22; color: #c9ccd2; display: grid; place-items: center; font-size: 0.875rem; }
-.wk-clock { width: 13rem; height: 13rem; margin: 0.5rem auto; border-radius: 50%; border: 0.625rem solid var(--line); display: grid; place-content: center; text-align: center; }
-.wk-clock span { font-size: 3rem; font-weight: 800; }
-.wk-clock small { color: var(--muted); }
+/* minutnik przerw */
+.wk-rest { flex: none; display: grid; justify-items: center; min-width: 4.25rem; padding: 0.3125rem 0.625rem; border-radius: var(--r-md, 12px); border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #f8f9fa; line-height: 1.1; }
+.wk-rest .num { font-size: 1.125rem; font-weight: 800; }
+.wk-rest small { font-size: 0.6875rem; color: #c9ccd2; }
+.wk-rest.idle { font-size: 0.875rem; font-weight: 700; min-height: 2.75rem; align-content: center; }
+.wk-rest.over { background: #e63946; border-color: #e63946; }
+.wk-rest.over small { color: #fff; }
+.rest { display: grid; gap: 0.875rem; }
+.rest-k { font-size: 0.875rem; font-weight: 700; color: var(--ink-2); text-align: center; overflow-wrap: anywhere; }
+.rest-dial { position: relative; width: min(15rem, 70vw); aspect-ratio: 1; margin: 0 auto; display: grid; place-items: center; }
+.rest-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.rest-dial circle { fill: none; stroke-width: 8; }
+.rest-bg { stroke: var(--line); }
+.rest-fg { stroke: var(--accent); stroke-dasharray: 100; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.rest-fg.over { stroke: #e63946; }
+.rest-dial .num { position: relative; font-size: 3.25rem; font-weight: 800; }
+.rest-set { display: grid; gap: 0.625rem; }
+@media (prefers-reduced-motion: reduce) { .rest-fg { transition: none; } }
 .wk-sum { padding-top: 1.25rem; }
 .wk-done { font-size: 0.8125rem; font-weight: 700; color: var(--good); text-transform: uppercase; letter-spacing: .06em; }
 .wk-sum-t { margin: 2px 0 0; font-size: 1.75rem; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
