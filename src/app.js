@@ -827,6 +827,11 @@
     if (!WK || !WK.rest || WK.rest.done) return;
     restTimer = setTimeout(restRing, Math.max(0, WK.rest.end - Date.now()) + 50);
   }
+  // ćwiczenie, które teraz robisz: pierwsze bez wyniku w dniu treningu (gdy wszystko zapisane: ostatnie)
+  function restCurrent() {
+    const c = wkCtx(); if (!c) return null;
+    return c.d.entries.find((x) => !x.log) || c.d.entries[c.d.entries.length - 1] || null;
+  }
   function restStart(e) {
     if (!WK) return;
     const main = e ? isMainEntry(e) : (WK.rest ? WK.rest.main : true), dur = restDef(main);
@@ -877,7 +882,7 @@
     // po 10 minutach po czasie minutnik sam znika
     if (left != null && left < -600) { WK.rest = null; wkSave(); render(); return; }
     const pill = document.getElementById("wk-rest"); if (pill) { pill.textContent = left == null ? "" : fmtRest(left); pill.parentElement.classList.toggle("over", left <= 0); }
-    const big = document.getElementById("rest-big"); if (big) big.textContent = left == null ? fmtDur(restDef(true) * 1000) : fmtRest(left);
+    const big = document.getElementById("rest-big"); if (big) big.textContent = left == null ? fmtDur(restDef(isMainEntry(restCurrent())) * 1000) : fmtRest(left);
     const ring = document.getElementById("rest-ring");
     if (ring) { const frac = left == null || left <= 0 ? 1 : Math.min(1, left / WK.rest.dur); ring.style.strokeDashoffset = String(Math.round((1 - frac) * 1000) / 1000 * 100); ring.classList.toggle("over", left != null && left <= 0); }
   }
@@ -889,12 +894,12 @@
       : canNotify() && Notification.permission === "denied" ? `<p class="small muted" style="margin:0">Powiadomienia są wyłączone w ustawieniach telefonu, więc po wyjściu z aplikacji minutnik nie da znać. Po powrocie pokaże dobry czas.</p>`
       : !canNotify() ? `<p class="small muted" style="margin:0">Tutaj minutnik zadzwoni i zawibruje tylko przy otwartej aplikacji. W aplikacji zainstalowanej na telefonie może też wysłać powiadomienie.</p>` : "";
     return `<div class="card rest">
-      <div class="rest-k">${left == null ? "Przerwa" : left > 0 ? "Przerwa" : "Koniec przerwy"}${r && r.ex ? ` · po: ${esc(r.ex)}` : ""}</div>
+      <div class="rest-k">${left == null ? `Przerwa${restCurrent() ? ` · ${esc(exName(restCurrent().exId))}` : ""}` : `${left > 0 ? "Przerwa" : "Koniec przerwy"}${r.ex ? ` · ${esc(r.ex)}` : ""}`}</div>
       <div class="rest-dial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" pathLength="100" class="rest-bg"/>
         <circle cx="60" cy="60" r="52" pathLength="100" id="rest-ring" class="rest-fg${left != null && left <= 0 ? " over" : ""}" style="stroke-dashoffset:${(1 - frac) * 100}"/></svg>
-        <span class="num" id="rest-big" role="timer" aria-live="off">${left == null ? fmtDur(restDef(true) * 1000) : fmtRest(left)}</span></div>
+        <span class="num" id="rest-big" role="timer" aria-live="off">${left == null ? fmtDur(restDef(isMainEntry(restCurrent())) * 1000) : fmtRest(left)}</span></div>
       ${left == null ? `<button class="btn primary" data-act="restGo">Zacznij przerwę</button>`
-        : `<div class="row3"><button class="btn" data-act="restAdd" data-v="-15">−15 s</button><button class="btn" data-act="restAdd" data-v="15">+15 s</button><button class="btn" data-act="restGo">Od nowa</button></div>
+        : `<div class="row3"><button class="btn" data-act="restAdd" data-v="-15">−15 s</button><button class="btn" data-act="restAdd" data-v="15">+15 s</button><button class="btn" data-act="restGo" data-again="1">Od nowa</button></div>
         <button class="btn" data-act="restSkip">${left > 0 ? "Pomiń przerwę" : "Wyłącz minutnik"}</button>`}
       <p class="small muted" style="margin:0">Minutnik rusza sam po zapisaniu wyniku.</p>
       </div>
@@ -2891,7 +2896,8 @@
     wkGo(el) { const c = ctxOf(refFrom(el)); if (c.b && c.d) wkStart(c.b, c.wi, c.di); },
     wkView(el) { if (!WK) return; WK.view = el.dataset.v; wkSave(); closeSheet(true); render(); window.scrollTo(0, 0); },
     wkFinish() { wkAskFinish(); },
-    restGo() { restStart(null); restBeepPrime(); render(); },
+    // „Przerwa ▸” / „Zacznij przerwę”: czas według ćwiczenia, które teraz robisz; „Od nowa”: ta sama przerwa jeszcze raz
+    restGo(el) { restStart(el && el.dataset.again && WK && WK.rest ? null : restCurrent()); restBeepPrime(); render(); },
     restAdd(el) {
       if (!WK || !WK.rest) return;
       const d = Number(el.dataset.v), now = Date.now();
