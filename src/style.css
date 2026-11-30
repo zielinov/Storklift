@@ -526,7 +526,8 @@ body.in-wk .tabbar-wk { display: grid; }
 .wk-rest { flex: none; display: grid; justify-items: center; min-width: 4.25rem; padding: 0.3125rem 0.625rem; border-radius: var(--r-md, 12px); border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #f8f9fa; line-height: 1.1; }
 .wk-rest .num { font-size: 1.125rem; font-weight: 800; }
 .wk-rest small { font-size: 0.6875rem; color: #c9ccd2; }
-.wk-rest.idle { font-size: 0.875rem; font-weight: 700; min-height: 2.75rem; align-content: center; }
+.wk-rest.idle { font-size: 0.875rem; font-weight: 700; min-height: 2.75rem; display: inline-flex; align-items: center; gap: 0.375rem; }
+.wk-rest.idle svg { width: 1.125rem; height: 1.125rem; flex: none; }
 .wk-rest.over { background: #e63946; border-color: #e63946; }
 .wk-rest.over small { color: #fff; }
 .rest { display: grid; gap: 0.875rem; }

@@ -818,6 +818,8 @@
   // ---- minutnik przerw: rusza sam po zapisaniu wyniku w trybie treningu (albo przyciskiem „Przerwa”).
   // Koniec przerwy zapamiętany jako godzina (WK.rest.end), więc liczy dobrze także po wyjściu z aplikacji i powrocie.
   // Domyślne czasy osobno dla bojów głównych (ćwiczenia startowe / T1 / main) i pozostałych; ostatni wybór zostaje w ustawieniach.
+  // ta sama ikona zegara co „Minutnik” w dolnym pasku
+  const CLOCK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>`;
   const REST_MAIN = [90, 120, 180, 240, 300], REST_ACC = [45, 60, 90, 120, 180];
   const restDef = (main) => Number(main ? S.settings.restMain : S.settings.restAcc) || (main ? 180 : 90);
   const isMainEntry = (e) => !!e && ((S.exercises[e.exId] || {}).comp || e.tier === "T1" || e.tier === "main");
@@ -873,7 +875,7 @@
   const fmtRest = (sec) => (sec < 0 ? "+" : "") + fmtDur(Math.abs(sec) * 1000);
   function restPill() {
     const left = restLeft();
-    if (left == null) return `<button class="wk-rest idle" data-act="restGo">Przerwa ▸</button>`;
+    if (left == null) return `<button class="wk-rest idle" data-act="restGo">${CLOCK_ICON}Przerwa</button>`;
     // po czasie (czerwone) dotknięcie zeruje minutnik; w trakcie przerwy otwiera ekran Minutnik
     return `<button class="wk-rest${left <= 0 ? " over" : ""}" data-act="restPill"><span class="num" id="wk-rest">${fmtRest(left)}</span><small>przerwa</small></button>`;
   }
@@ -2897,7 +2899,7 @@
     wkGo(el) { const c = ctxOf(refFrom(el)); if (c.b && c.d) wkStart(c.b, c.wi, c.di); },
     wkView(el) { if (!WK) return; WK.view = el.dataset.v; wkSave(); closeSheet(true); render(); window.scrollTo(0, 0); },
     wkFinish() { wkAskFinish(); },
-    // „Przerwa ▸” / „Zacznij przerwę”: czas według ćwiczenia, które teraz robisz; „Od nowa”: ta sama przerwa jeszcze raz
+    // „Przerwa” (zegar) / „Zacznij przerwę”: czas według ćwiczenia, które teraz robisz; „Od nowa”: ta sama przerwa jeszcze raz
     restGo(el) { restStart(el && el.dataset.again && WK && WK.rest ? null : restCurrent()); restBeepPrime(); render(); },
     restAdd(el) {
       if (!WK || !WK.rest) return;
