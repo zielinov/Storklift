@@ -434,6 +434,10 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 
 /* zapis każdej serii */
 .setrow { display: grid; grid-template-columns: 1.25rem 1fr auto 4.5rem 4.75rem; align-items: center; gap: 0.375rem; margin-bottom: 0.375rem; }
+.setrow.ok-col { grid-template-columns: 1.25rem 1fr auto 4rem 4.25rem 2.75rem; }
+.s-ok { height: 2.5rem; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 1.125rem; font-weight: 800; }
+.s-ok[aria-pressed="true"] { background: var(--good); border-color: var(--good); color: #fff; }
+.setrow.done .input { background: var(--good-soft); }
 .setrow .n { font-weight: 700; color: var(--muted); text-align: center; }
 .setrow .x { color: var(--muted); }
 .setrow .input { padding: 0.5rem 0.5rem; min-width: 0; text-align: center; }

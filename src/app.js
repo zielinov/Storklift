@@ -744,7 +744,7 @@
   // serie dnia: zrobione (z wyniku) / zaplanowane
   function daySets(d) {
     let done = 0, plan = 0;
-    for (const e of d.entries) { const n = planSets(e); plan += n; if (e.log) done += Array.isArray(e.log.sets) && e.log.sets.length ? e.log.sets.length : n; }
+    for (const e of d.entries) { const n = planSets(e); plan += n; if (e.log) done += Array.isArray(e.log.sets) && e.log.sets.length ? e.log.sets.length : n; else if (e.wip && e.wip.sets) done += e.wip.sets.length; }
     return { done, plan: Math.max(plan, done) };
   }
   function viewWorkout(c) {
@@ -799,8 +799,23 @@
       ${recs}
       <button class="btn primary home-go" data-act="wkDone">Gotowe</button></div>`;
   }
+  // zakończenie treningu: odhaczone serie niedokończonych ćwiczeń zapisują się jako wynik
+  function wkFlushWip(c) {
+    let any = false;
+    c.d.entries.forEach((e, ei) => {
+      if (e.log || !e.wip || !Array.isArray(e.wip.sets) || !e.wip.sets.length) return;
+      const sets = e.wip.sets, last = sets[sets.length - 1];
+      const s = E.suggest(S, { b: c.b, wi: c.wi, d: c.d, di: c.di, e });
+      e.sug = s && s.kg != null ? s.kg : null; e.basis = s && s.basis != null ? Math.round(s.basis * 10) / 10 : null;
+      e.log = { kg: last.kg, reps: last.reps, rpe: last.rpe, note: null, at: c.d.date || today() };
+      if (sets.length > 1) e.log.sets = sets.map((x) => ({ ...x }));
+      delete e.wip; any = true;
+    });
+    if (any) Store.touchBlock(c.b.id);
+  }
   function wkFinishNow() {
     const c = wkCtx();
+    if (c) wkFlushWip(c);
     ui.summary = c ? wkSummary(c) : null;
     WK = null; restArm(); wkSave(); closeSheet(true);
     ui.tab = ui.summary ? "summary" : "home"; render(); window.scrollTo(0, 0);
@@ -808,8 +823,9 @@
   function wkAskFinish(always) {
     const c = wkCtx(); if (!c) { wkFinishNow(); return; }
     const left = c.d.entries.filter((e) => !e.log).length;
+    const part = c.d.entries.filter((e) => !e.log && e.wip && e.wip.sets && e.wip.sets.length).length;
     if (!left && !always) { wkFinishNow(); return; }
-    openSheet(`<div><h3>Zakończyć trening?</h3><div class="sub">${!left ? "Wszystkie ćwiczenia zapisane. Zobaczysz podsumowanie." : left === c.d.entries.length ? "Nie zapisałeś jeszcze żadnego wyniku." : `Bez wyniku: ${left} z ${c.d.entries.length} ${c.d.entries.length === 1 ? "ćwiczenia" : "ćwiczeń"}. Możesz je uzupełnić później w planie.`}</div></div>
+    openSheet(`<div><h3>Zakończyć trening?</h3><div class="sub">${!left ? "Wszystkie ćwiczenia zapisane. Zobaczysz podsumowanie." : left === c.d.entries.length ? "Nie zapisałeś jeszcze żadnego wyniku." : `Bez wyniku: ${left} z ${c.d.entries.length} ${c.d.entries.length === 1 ? "ćwiczenia" : "ćwiczeń"}. Możesz je uzupełnić później w planie.`}${part ? ` Odhaczone serie (${part === 1 ? "1 ćwiczenie" : part + " ćwiczenia"}) zapiszą się jako wynik.` : ""}</div></div>
       <button class="btn primary" data-act="wkFinishYes">Zakończ trening</button>
       <button class="btn" data-act="wkStay">Wróć do treningu</button>`);
   }
@@ -954,7 +970,9 @@
       right = `<div class="res"><span class="res-kg num">${kgTxt}</span><span class="res-sub">${parts.join(" · ")}</span>${pill}</div>`;
     } else {
       const s = E.suggest(S, { b, wi, d, di, e });
-      if (s && s.kg != null) right = `<div class="res"><span class="res-kg sug num">${s.src === "manual" || s.src === "kg" || s.src === "prog" ? "" : "≈ "}${F(s.kg, 2)} kg</span>${s.src === "prog" ? "" : s.lo != null && s.lo !== s.hi ? `<span class="res-sub">${F(s.lo, 2)}–${F(s.hi, 2)}</span>` : ""}</div>`;
+      const wipN = e.wip && Array.isArray(e.wip.sets) ? e.wip.sets.length : 0;
+      if (wipN) { const w = e.wip.sets[wipN - 1]; right = `<div class="res"><span class="res-kg num">${w.kg != null ? F(w.kg, 2) + " kg" : "—"}</span><span class="res-sub">${w.reps != null ? w.reps + " powt." : ""}</span><span class="pill info">${wipN} z ${Math.max(wipN, planSets(e))} serii</span></div>`; }
+      else if (s && s.kg != null) right = `<div class="res"><span class="res-kg sug num">${s.src === "manual" || s.src === "kg" || s.src === "prog" ? "" : "≈ "}${F(s.kg, 2)} kg</span>${s.src === "prog" ? "" : s.lo != null && s.lo !== s.hi ? `<span class="res-sub">${F(s.lo, 2)}–${F(s.hi, 2)}</span>` : ""}</div>`;
       else {
         // bez sugestii (np. ciężar dowolny @ RPE): ostatni wynik tego ćwiczenia
         const last = E.lastLogBefore(S, e.exId, d.date, e.id);
@@ -1462,11 +1480,12 @@
   const planSets = (e) => { const p = E.parseSets(e.sets); return p.max || p.min || 1; };
   const perSetMode = (e) => (S.settings.perSet && planSets(e) >= 2) || !!(e.log && Array.isArray(e.log.sets) && e.log.sets.length > 1);
   const setCount = (e) => (e.log && Array.isArray(e.log.sets) && e.log.sets.length > 1 ? e.log.sets.length : Math.min(10, planSets(e)));
-  function setRowHtml(i, st) {
-    return `<div class="setrow"><span class="n">${i + 1}</span>
+  function setRowHtml(i, st, ok) {
+    // ok: null = bez przycisku ✓ (wynik już zapisany), false/true = seria nieodhaczona/odhaczona
+    return `<div class="setrow${ok != null ? " ok-col" : ""}${ok ? " done" : ""}"><span class="n">${i + 1}</span>
       <input class="input num s-kg" inputmode="decimal" value="${st.kg != null && st.kg !== "" ? F(st.kg, 2) : ""}" placeholder="kg" aria-label="Seria ${i + 1}: ciężar">
       <span class="x">×</span><input class="input num s-reps" inputmode="numeric" value="${st.reps ?? ""}" placeholder="powt." aria-label="Seria ${i + 1}: powtórzenia">
-      <select class="input s-rpe" aria-label="Seria ${i + 1}: RPE"><option value="">RPE</option>${RPE_OPTS.map((v) => `<option value="${v}" ${Number(st.rpe) === v ? "selected" : ""}>${F(v)}</option>`).join("")}</select></div>`;
+      <select class="input s-rpe" aria-label="Seria ${i + 1}: RPE"><option value="">RPE</option>${RPE_OPTS.map((v) => `<option value="${v}" ${Number(st.rpe) === v ? "selected" : ""}>${F(v)}</option>`).join("")}</select>${ok != null ? `<button class="s-ok" data-act="setOk" aria-pressed="${!!ok}" aria-label="Seria ${i + 1}: ${ok ? "odhaczona (dotknij, aby cofnąć)" : "odhacz"}">✓</button>` : ""}</div>`;
   }
   function setsHtml(e, kg0, reps0, rpe0) {
     const can = planSets(e) >= 2 || (e.log && e.log.sets);
@@ -1475,10 +1494,14 @@
     if (!perSetMode(e)) return `<div class="setlink">${toggle}</div>`;
     // wszystkie serie w jednakowych wierszach; ostatni wiersz = ostatnia seria (z niej e1RM i sugestie, RPE wymagane)
     const saved = e.log && Array.isArray(e.log.sets) && e.log.sets.length > 1 ? e.log.sets : null;
-    const n = setCount(e);
-    const rows = saved || Array.from({ length: n }, (_, i) => ({ kg: kg0, reps: reps0, rpe: i === n - 1 ? rpe0 : null }));
+    // serie odhaczone w trakcie treningu (e.wip): na górze, dalej wiersze z ciężarem i powtórzeniami ostatniej odhaczonej
+    const wip = !e.log && e.wip && Array.isArray(e.wip.sets) ? e.wip.sets : [];
+    const n = Math.max(setCount(e), wip.length);
+    const fill = wip.length ? wip[wip.length - 1] : { kg: kg0, reps: reps0 };
+    const rows = saved || Array.from({ length: n }, (_, i) => (i < wip.length ? wip[i] : { kg: fill.kg, reps: fill.reps, rpe: i === n - 1 && !wip.length ? rpe0 : null }));
     return `<div class="field"><span>Serie <span class="muted small">(${needRpe(e) ? "RPE wymagane w ostatniej serii" : "RPE nieobowiązkowe"})</span></span>
-        <div id="set-rows"${needRpe(e) ? " data-need" : ""}>${rows.map((st, i) => setRowHtml(i, st)).join("")}</div>
+        <div id="set-rows"${needRpe(e) ? " data-need" : ""}>${rows.map((st, i) => setRowHtml(i, st, e.log ? null : i < wip.length)).join("")}</div>
+        ${e.log ? "" : `<div class="small muted">Odhacz ✓ każdą serię zaraz po jej zrobieniu. Ostatnia ✓ zapisuje wynik ćwiczenia.</div>`}
         <div class="plates" id="plates"></div>
         <div class="setlink"><button class="btn link" data-act="setAdd">+ seria</button><button class="btn link" data-act="setDel">− seria</button>${toggle}</div></div>`;
   }
@@ -3075,7 +3098,7 @@
         if (rows.length) c.e.log.sets = [...rows, { kg, reps: c.e.log.reps, rpe }];
       }
       if (prevKgText) c.e.log.kgText = prevKgText;
-      delete c.e.ok;
+      delete c.e.ok; delete c.e.wip;
       if ($("#f-skip") && $("#f-skip").checked) c.e.skip = true; else delete c.e.skip;
       Store.touchBlock(c.b.id);
       closeSheet();
@@ -3148,7 +3171,31 @@
       const box = $("#set-rows"); if (!box) return;
       const rows = $$("#set-rows .setrow"), lastRow = rows[rows.length - 1];
       const st = lastRow ? { kg: parseNum(lastRow.querySelector(".s-kg").value), reps: parseNum(lastRow.querySelector(".s-reps").value), rpe: null } : { kg: null, reps: null, rpe: null };
-      box.insertAdjacentHTML("beforeend", setRowHtml(rows.length, st)); renumberSets();
+      box.insertAdjacentHTML("beforeend", setRowHtml(rows.length, st, lastRow && lastRow.classList.contains("ok-col") ? false : null)); renumberSets();
+    },
+    // odhaczenie serii (zapis każdej serii): zapisuje serie do tej włącznie jako zrobione, zamyka okno i włącza przerwę;
+    // ostatnia seria zapisuje cały wynik; ✓ na już odhaczonej serii cofa ją (i późniejsze)
+    setOk(el) {
+      const btn = $('[data-act="saveLog"]'); if (!btn) return;
+      const ref = refFrom(btn); const c = ctxOf(ref); if (!c.e || c.e.log) return;
+      const rowsEl = $$("#set-rows .setrow"), i = rowsEl.indexOf(el.closest(".setrow"));
+      if (i < 0) return;
+      const rows = rowsEl.map((r) => ({ kg: parseNum(r.querySelector(".s-kg").value), reps: parseNum(r.querySelector(".s-reps").value), rpe: parseNum(r.querySelector(".s-rpe").value) }));
+      if (el.getAttribute("aria-pressed") === "true") {
+        c.e.wip = { sets: rows.slice(0, i) }; if (!c.e.wip.sets.length) delete c.e.wip;
+        Store.touchBlock(c.b.id); rowsEl.forEach((r, j) => { if (j >= i) { r.classList.remove("done"); r.querySelector(".s-ok").setAttribute("aria-pressed", "false"); } }); render(true);
+        return;
+      }
+      if (i === rowsEl.length - 1) { actions.saveLog(btn); return; }
+      const done = rows.slice(0, i + 1);
+      const bad = done.findIndex((x) => x.kg == null && x.reps == null);
+      if (bad >= 0) { toast(`Wpisz ciężar lub powtórzenia w serii ${bad + 1}.`); return; }
+      c.e.wip = { sets: done.map((x) => ({ kg: x.kg, reps: x.reps != null ? Math.round(x.reps) : null, rpe: x.rpe })) };
+      Store.touchBlock(c.b.id);
+      closeSheet();
+      if (WK && c.d.id === WK.d && S.settings.restAuto !== false) { restStart(c.e); restBeepPrime(); }
+      render();
+      toast(`Seria ${i + 1} z ${rowsEl.length} zapisana.`);
     },
     setDel() { const rows = $$("#set-rows .setrow"); if (rows.length > 1) { rows[rows.length - 1].remove(); renumberSets(); } },
     settingBool(el) { S.settings[el.dataset.key] = !!el.checked; Store.touchMeta(); render(); toast("Ustawienie zapisane."); },
