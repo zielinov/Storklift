@@ -901,7 +901,7 @@
       ${left == null ? `<button class="btn primary" data-act="restGo">Zacznij przerwę</button>`
         : `<div class="row3"><button class="btn" data-act="restAdd" data-v="-15">−15 s</button><button class="btn" data-act="restAdd" data-v="15">+15 s</button><button class="btn" data-act="restGo" data-again="1">Od nowa</button></div>
         <button class="btn" data-act="restSkip">${left > 0 ? "Pomiń przerwę" : "Wyłącz minutnik"}</button>`}
-      <p class="small muted" style="margin:0">Minutnik rusza sam po zapisaniu wyniku.</p>
+      <label class="check"><input type="checkbox" data-change="settingBool" data-key="restAuto" ${S.settings.restAuto !== false ? "checked" : ""}> Włączaj przerwę sama po zapisaniu wyniku</label>
       </div>
       <div class="card rest-set"><div class="label">Przerwa po bojach głównych</div><div class="chips">${chips(REST_MAIN, true)}</div>
       <div class="label">Po pozostałych ćwiczeniach</div><div class="chips">${chips(REST_ACC, false)}</div>${notify}</div>`;
@@ -3072,7 +3072,7 @@
       Store.touchBlock(c.b.id);
       closeSheet();
       // tryb treningu: po zapisie rusza przerwa (chyba że to było ostatnie ćwiczenie dnia)
-      if (WK && c.d.id === WK.d && c.d.entries.some((x) => !x.log)) { restStart(c.e); restBeepPrime(); render(); }
+      if (WK && c.d.id === WK.d && S.settings.restAuto !== false && c.d.entries.some((x) => !x.log)) { restStart(c.e); restBeepPrime(); render(); }
       const flag = flaggedEntries().get(c.e.id);
       const noRpe = rpe == null && kg != null && kg > 0 && needRpe(c.e) && !(S.exercises[c.e.exId] || {}).bw;
       const prAsk = kg > 0 && reps === 1 && !(S.exercises[c.e.exId] || {}).bw
@@ -3188,6 +3188,7 @@
     confirmImport() { confirmImport(); },
   };
   const changes = {
+    settingBool(el) { actions.settingBool(el); },
     shareNotes(el) { if (!shareCtx) return; shareCtx.withNotes = !!el.checked; drawShareSheet(true); },
     progressEx(el) { ui.ex = el.value; ui.allSess = false; render(); },
     unused(el) { ui.showUnused = el.checked; render(); },
