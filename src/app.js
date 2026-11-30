@@ -594,14 +594,22 @@
     if (ui.ready && (S.settings.libVer || 0) < Starter.VERSION) syncLibrary();
     const app = $("#app");
     let html = "";
+    let wc = WK ? wkCtx() : null;
+    if (WK && !wc && ui.ready) { WK = null; wkSave(); toast("Trening w toku nie istnieje już w planie."); }
+    document.body.classList.toggle("in-wk", !!wc);
+    if (wc && ui.tab === "summary") ui.tab = "train";
+    if (ui.tab === "summary" && !ui.summary) ui.tab = "home";
     if (!ui.ready && !S.blocks.length) html = `<div class="stack"><div class="card empty"><div class="big">Wczytywanie</div><p class="muted">Pobieram Twoje bloki treningowe.</p></div></div>`;
+    else if (wc) html = viewWorkout(wc);
+    else if (ui.tab === "summary") html = viewSummary();
     else if (ui.tab === "home") html = viewHome();
     else if (ui.tab === "train") html = viewTrain();
     else if (ui.tab === "progress") html = viewProgress();
     else if (ui.tab === "exercises") html = viewExercises();
     else html = viewMore();
     app.innerHTML = html;
-    $$(".tab").forEach((t) => t.setAttribute("aria-current", t.dataset.tab === (ui.tab === "exercises" ? "train" : ui.tab) ? "page" : "false"));
+    $$(".tab[data-tab]").forEach((t) => t.setAttribute("aria-current", t.dataset.tab === (ui.tab === "exercises" ? "train" : ui.tab) ? "page" : "false"));
+    $$(".tab[data-v]").forEach((t) => t.setAttribute("aria-current", wc && t.dataset.v === WK.view ? "page" : "false"));
     if (ui.tab === "progress") drawChart();
     if (!skipSheet && sheetOpen() && currentSheet && currentSheet.refresh) currentSheet.refresh();
     const bk = block();
@@ -714,6 +722,100 @@
     return `<div class="stack home">${hero}${backupBanner()}${week}${nest}</div>`;
   }
 
+  // ---- tryb treningu: jeden dzień, własny dolny pasek, podsumowanie. Trwający trening pamiętany w localStorage.
+  const WK_KEY = "trening-workout";
+  let WK = null; // {b: id bloku, d: id dnia, t0: ms startu, view: "plan"|"cam"|"timer"}
+  try { const w = JSON.parse(localStorage.getItem(WK_KEY) || "null"); if (w && w.b && w.d && w.t0) WK = { view: "plan", ...w }; } catch { }
+  function wkSave() { try { if (WK) localStorage.setItem(WK_KEY, JSON.stringify({ b: WK.b, d: WK.d, t0: WK.t0, view: WK.view })); else localStorage.removeItem(WK_KEY); } catch { } }
+  function wkCtx() {
+    if (!WK) return null;
+    const b = S.blocks.find((x) => x.id === WK.b); if (!b) return null;
+    for (let wi = 0; wi < b.weeks.length; wi++) { const di = b.weeks[wi].days.findIndex((d) => d.id === WK.d); if (di >= 0) return { b, wi, di, d: b.weeks[wi].days[di] }; }
+    return null;
+  }
+  function wkStart(b, wi, di) {
+    const d = b.weeks[wi] && b.weeks[wi].days[di]; if (!d) return;
+    if (!WK || WK.d !== d.id) WK = { b: b.id, d: d.id, t0: Date.now(), view: "plan" };
+    WK.view = "plan";
+    ui.planId = b.planId; ui.blockId = b.id; ui.wi = wi; ui.tab = "train"; ui.summary = null;
+    wkSave(); closeSheet(true); render(); window.scrollTo(0, 0);
+  }
+  const fmtDur = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
+  // serie dnia: zrobione (z wyniku) / zaplanowane
+  function daySets(d) {
+    let done = 0, plan = 0;
+    for (const e of d.entries) { const n = planSets(e); plan += n; if (e.log) done += Array.isArray(e.log.sets) && e.log.sets.length ? e.log.sets.length : n; }
+    return { done, plan: Math.max(plan, done) };
+  }
+  function viewWorkout(c) {
+    const ds = daySets(c.d), pct = ds.plan ? Math.round((ds.done / ds.plan) * 100) : 0;
+    const top = `<div class="wk-top"><div class="wk-row"><div class="wk-k"><span class="wk-live">● Trening w toku · <span id="wk-time" class="num">${fmtDur(Date.now() - WK.t0)}</span></span>
+        <span class="wk-name">${esc(c.d.name)}</span></div><span class="wk-sets"><b class="num">${ds.done}</b>/${ds.plan} serii</span></div>
+      <div class="wk-bar" role="progressbar" aria-label="Postęp serii" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div></div>`;
+    let body;
+    if (WK.view === "cam") body = `<div class="card wk-soon"><div class="wk-cam"><span>podgląd kamery</span></div>
+        <p class="small muted" style="margin:0">Wkrótce: nagrywanie serii prosto z treningu. Nagranie zapisze się przy serii (ćwiczenie, ciężar, data). Najpierw sprawdzimy na telefonie, czy muzyka gra dalej w czasie nagrywania.</p></div>`;
+    else if (WK.view === "timer") body = `<div class="card wk-soon"><div class="wk-clock"><span class="num">0:00</span><small>przerwa</small></div>
+        <p class="small muted" style="margin:0">Wkrótce: minutnik przerw. Ruszy sam po zapisaniu serii i będzie liczył także wtedy, gdy wyjdziesz z aplikacji.</p></div>`;
+    else body = viewDay(c.b, c.wi, c.d, c.di);
+    return top + `<div class="stack">${body}</div>`;
+  }
+  function wkSummary(c) {
+    let sets = 0, vol = 0;
+    for (const e of c.d.entries) {
+      if (!e.log) continue;
+      const list = Array.isArray(e.log.sets) && e.log.sets.length ? e.log.sets : null;
+      sets += list ? list.length : planSets(e);
+      if (list) for (const s of list) { if (Number(s.kg) > 0 && Number(s.reps) > 0) vol += s.kg * s.reps; }
+      else if (Number(e.log.kg) > 0 && Number(e.log.reps) > 0) vol += e.log.kg * e.log.reps * planSets(e);
+    }
+    // nowe rekordy: najlepszy e1RM ćwiczenia padł w tym dniu (i były wcześniejsze sesje) albo najcięższy single
+    const recs = [], key = E.dayKey(c.b, c.wi, c.di), seen = new Set();
+    for (const e of c.d.entries) {
+      if (!e.log || seen.has(e.exId) || (S.exercises[e.exId] || {}).bw) continue;
+      seen.add(e.exId);
+      const a = E.analyze(S, e.exId);
+      if (a.best && a.best.key === key && a.sessions.some((s) => s.key !== key && s.reliable && !s.skipped)) recs.push(`${exName(e.exId)}: e1RM ${F(a.best.value)} kg`);
+      const singles = c.d.entries.filter((x) => x.exId === e.exId && x.log && Number(x.log.kg) > 0 && (x.log.reps != null ? Number(x.log.reps) : E.targetReps(x)) === 1);
+      if (singles.length) {
+        const top = Math.max(...singles.map((x) => Number(x.log.kg)));
+        let prev = null;
+        for (const bb of S.blocks) for (const w of bb.weeks) for (const d of w.days) if (d !== c.d) for (const x of d.entries) {
+          if (x.exId !== e.exId || !x.log || !(Number(x.log.kg) > 0)) continue;
+          if ((x.log.reps != null ? Number(x.log.reps) : E.targetReps(x)) === 1 && (prev == null || x.log.kg > prev)) prev = Number(x.log.kg);
+        }
+        if (prev != null && top > prev) recs.push(`${exName(e.exId)}: rekord ${F(top, 2)} kg (single)`);
+      }
+    }
+    return { name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, done: c.d.entries.filter((e) => e.log).length, n: c.d.entries.length };
+  }
+  function viewSummary() {
+    const s = ui.summary;
+    const vol = s.vol >= 1000 ? `${F(s.vol / 1000, 1)} t` : s.vol > 0 ? `${F(Math.round(s.vol))} kg` : "–";
+    const recs = s.recs.length ? `<div class="wk-rec"><span class="wk-live">${s.recs.length === 1 ? "Nowy rekord" : "Nowe rekordy"}</span>${s.recs.map((r) => `<b>${esc(r)}</b>`).join("")}</div>` : "";
+    return `<div class="stack wk-sum">
+      <div><div class="wk-done">Trening zakończony</div><h2 class="wk-sum-t">${esc(s.name)}</h2>
+        ${s.done < s.n ? `<p class="small muted" style="margin:4px 0 0">Zapisane ćwiczenia: ${s.done} z ${s.n}.</p>` : ""}</div>
+      <div class="wk-kpis"><div class="card"><b class="num">${fmtDur(s.ms)}</b><span>czas</span></div><div class="card"><b class="num">${s.sets}</b><span>${s.sets === 1 ? "seria" : s.sets % 10 >= 2 && s.sets % 10 <= 4 && (s.sets % 100 < 10 || s.sets % 100 >= 20) ? "serie" : "serii"}</span></div><div class="card"><b class="num">${vol}</b><span>objętość</span></div></div>
+      ${recs}
+      <button class="btn primary home-go" data-act="wkDone">Gotowe</button></div>`;
+  }
+  function wkFinishNow() {
+    const c = wkCtx();
+    ui.summary = c ? wkSummary(c) : null;
+    WK = null; wkSave(); closeSheet(true);
+    ui.tab = ui.summary ? "summary" : "home"; render(); window.scrollTo(0, 0);
+  }
+  function wkAskFinish(always) {
+    const c = wkCtx(); if (!c) { wkFinishNow(); return; }
+    const left = c.d.entries.filter((e) => !e.log).length;
+    if (!left && !always) { wkFinishNow(); return; }
+    openSheet(`<div><h3>Zakończyć trening?</h3><div class="sub">${!left ? "Wszystkie ćwiczenia zapisane. Zobaczysz podsumowanie." : left === c.d.entries.length ? "Nie zapisałeś jeszcze żadnego wyniku." : `Bez wyniku: ${left} z ${c.d.entries.length} ${c.d.entries.length === 1 ? "ćwiczenia" : "ćwiczeń"}. Możesz je uzupełnić później w planie.`}</div></div>
+      <button class="btn primary" data-act="wkFinishYes">Zakończ trening</button>
+      <button class="btn" data-act="wkStay">Wróć do treningu</button>`);
+  }
+  setInterval(() => { const t = document.getElementById("wk-time"); if (t && WK) t.textContent = fmtDur(Date.now() - WK.t0); }, 1000);
+
   function viewDay(b, wi, d, di) {
     const total = d.entries.length, done = d.entries.filter((e) => e.log).length;
     const groups = [];
@@ -733,7 +835,8 @@
         <span class="day-count">${done}/${total}</span>
         <button class="icon-btn" data-act="dayMenu" ${refAttr(b, wi, di)} aria-label="Opcje dnia">⋯</button></div>
       ${body || `<div class="exg"><p class="muted small">Brak ćwiczeń w tym dniu.</p></div>`}
-      <button class="day-add" data-act="addEntry" ${refAttr(b, wi, di)}>+ Dodaj ćwiczenie</button>
+      <div class="day-foot"><button class="day-add" data-act="addEntry" ${refAttr(b, wi, di)}>+ Dodaj ćwiczenie</button>
+        ${!WK && total && done < total ? `<button class="day-start" data-act="wkGo" ${refAttr(b, wi, di)}>Zacznij trening ›</button>` : ""}</div>
     </section>`;
   }
 
@@ -2697,10 +2800,14 @@
     tab(el) { ui.tab = el.dataset.tab; closeSheet(true); render(); window.scrollTo(0, 0); },
     homeGo(el) {
       const nx = nextDay(); if (!nx) { ui.tab = "train"; render(); return; }
-      ui.blockId = nx.b.id; ui.wi = +el.dataset.w; ui.tab = "train"; render();
-      const sec = document.getElementById("day-" + nx.b.weeks[ui.wi].days[+el.dataset.d].id);
-      if (sec) sec.scrollIntoView({ block: "start" }); else window.scrollTo(0, 0);
+      wkStart(nx.b, nx.wi, nx.di);
     },
+    wkGo(el) { const c = ctxOf(refFrom(el)); if (c.b && c.d) wkStart(c.b, c.wi, c.di); },
+    wkView(el) { if (!WK) return; WK.view = el.dataset.v; wkSave(); closeSheet(true); render(); window.scrollTo(0, 0); },
+    wkFinish() { wkAskFinish(); },
+    wkFinishYes() { wkFinishNow(); },
+    wkStay() { closeSheet(); },
+    wkDone() { ui.summary = null; ui.tab = "home"; render(); window.scrollTo(0, 0); },
     week(el) { ui.wi = +el.dataset.i; render(); },
     blocks() { sheetBlocks(); },
     pickBlock(el) { selectPlanBlock(el.dataset.id); closeSheet(); window.scrollTo(0, 0); },
@@ -3029,7 +3136,7 @@
     const set = (el, x, ms, ease) => { el.style.transition = ms ? `transform ${ms}ms ${ease || "cubic-bezier(.2,.7,.2,1)"}, opacity ${ms}ms` : "none"; el.style.transform = x ? `translateX(${x}px)` : ""; };
     app.addEventListener("touchstart", (ev) => {
       st = null;
-      if (ui.tab !== "train" || sheetOpen() || ev.touches.length !== 1 || !block()) return;
+      if (ui.tab !== "train" || WK || sheetOpen() || ev.touches.length !== 1 || !block()) return;
       const t = ev.target;
       if (t.closest && t.closest(".weeks, .table-wrap, input, textarea, select, canvas, .top")) return;
       const el = pane(); if (!el) return;
@@ -3085,6 +3192,13 @@
     window.addEventListener("popstate", () => {
       clearTimeout(rearm);
       if (sheetOpen()) { closeSheet(); guard(); armed = false; return; }
+      // w trakcie treningu „wstecz” nie wychodzi: z Kamery/Minutnika wraca do planu dnia, na planie pyta o zakończenie
+      if (WK && wkCtx()) {
+        guard(); armed = false;
+        if (WK.view !== "plan") { WK.view = "plan"; wkSave(); render(); window.scrollTo(0, 0); } else wkAskFinish(true);
+        return;
+      }
+      if (ui.tab === "summary") { ui.summary = null; ui.tab = "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
       if (ui.tab !== "home" && plan()) { ui.tab = ui.tab === "exercises" ? "train" : "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
       if (!armed) {
         // pierwsze „wstecz” na planie: zostajemy na wpisie bazowym, kolejne naciśnięcie zamknie aplikację

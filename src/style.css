@@ -494,3 +494,43 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 .home-stats span { font-size: 0.8125rem; color: var(--muted); }
 .links-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .back-link { justify-self: start; border: none; background: none; color: var(--accent); font: inherit; font-weight: 600; padding: 0.5rem 0; min-height: 2.75rem; cursor: pointer; }
+
+/* ---------- Tryb treningu ---------- */
+.day-foot { display: flex; align-items: stretch; }
+.day-foot .day-add { flex: 1; min-width: 0; }
+.day-start { border: 0; border-top: 1px solid color-mix(in srgb, var(--day) 18%, var(--line)); background: none; color: var(--bad); font-weight: 700; padding: 0.75rem 0.875rem; white-space: nowrap; }
+.tabbar-wk { display: none; }
+body.in-wk .tabbar { background: #121316; border-top-color: #121316; }
+body.in-wk .tabbar-in:not(.tabbar-wk) { display: none; }
+body.in-wk .tabbar-wk { display: grid; }
+.tabbar-wk .tab { color: #9aa0aa; }
+.tabbar-wk .tab[aria-current="page"] { color: #f8f9fa; background: rgba(255, 255, 255, .1); }
+.tabbar-wk .wk-end { background: #e63946; color: #fff; font-weight: 700; margin-left: 0.25rem; }
+.wk-top {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: #121316; color: #f8f9fa;
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))) calc(-1 * max(16px, env(safe-area-inset-right, 0px)));
+  padding: 0.875rem max(16px, env(safe-area-inset-right, 0px)) 0.75rem max(16px, env(safe-area-inset-left, 0px)); margin-bottom: 0.875rem;
+  display: grid; gap: 0.625rem;
+}
+.wk-row { display: flex; align-items: center; gap: 0.75rem; }
+.wk-k { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.wk-live { font-size: 0.75rem; color: #ff5a66; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.wk-name { font-size: 1.125rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-sets { font-size: 0.8125rem; color: #c9ccd2; white-space: nowrap; }
+.wk-sets b { font-size: 1.125rem; color: #f8f9fa; }
+.wk-bar { height: 0.25rem; border-radius: 1rem; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.wk-bar i { display: block; height: 100%; background: #e63946; border-radius: inherit; transition: width .3s; }
+.wk-soon { display: grid; gap: 0.875rem; }
+.wk-cam { height: 22rem; border-radius: var(--r-md); background: #1b1d22; color: #c9ccd2; display: grid; place-items: center; font-size: 0.875rem; }
+.wk-clock { width: 13rem; height: 13rem; margin: 0.5rem auto; border-radius: 50%; border: 0.625rem solid var(--line); display: grid; place-content: center; text-align: center; }
+.wk-clock span { font-size: 3rem; font-weight: 800; }
+.wk-clock small { color: var(--muted); }
+.wk-sum { padding-top: 1.25rem; }
+.wk-done { font-size: 0.8125rem; font-weight: 700; color: var(--good); text-transform: uppercase; letter-spacing: .06em; }
+.wk-sum-t { margin: 2px 0 0; font-size: 1.75rem; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.wk-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.625rem; }
+.wk-kpis .card { display: grid; gap: 2px; padding: 0.75rem; }
+.wk-kpis b { font-size: 1.25rem; font-weight: 800; overflow-wrap: anywhere; }
+.wk-kpis span { font-size: 0.75rem; color: var(--muted); }
+.wk-rec { display: grid; gap: 4px; padding: 1rem; border-radius: var(--r-md, 14px); background: #121316; color: #f8f9fa; }
+.wk-rec b { font-size: 1.0625rem; }
