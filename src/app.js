@@ -90,7 +90,7 @@
   }
   try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncThemeColor); } catch { }
   applyLook();
-  const ui = { tab: "train", planId: null, blockId: null, wi: 0, ex: null, showUnused: false, search: "", ready: false, pos: {} };
+  const ui = { tab: "home", planId: null, blockId: null, wi: 0, ex: null, showUnused: false, search: "", ready: false, pos: {} };
 
   // ---------------------------------------------------------------- zapis danych
   const Store = {
@@ -595,12 +595,13 @@
     const app = $("#app");
     let html = "";
     if (!ui.ready && !S.blocks.length) html = `<div class="stack"><div class="card empty"><div class="big">Wczytywanie</div><p class="muted">Pobieram Twoje bloki treningowe.</p></div></div>`;
+    else if (ui.tab === "home") html = viewHome();
     else if (ui.tab === "train") html = viewTrain();
     else if (ui.tab === "progress") html = viewProgress();
     else if (ui.tab === "exercises") html = viewExercises();
     else html = viewMore();
     app.innerHTML = html;
-    $$(".tab").forEach((t) => t.setAttribute("aria-current", t.dataset.tab === ui.tab ? "page" : "false"));
+    $$(".tab").forEach((t) => t.setAttribute("aria-current", t.dataset.tab === (ui.tab === "exercises" ? "train" : ui.tab) ? "page" : "false"));
     if (ui.tab === "progress") drawChart();
     if (!skipSheet && sheetOpen() && currentSheet && currentSheet.refresh) currentSheet.refresh();
     const bk = block();
@@ -656,7 +657,61 @@
       </div></div>`;
     const days = w ? w.days.map((d, di) => viewDay(b, ui.wi, d, di)).join("") : "";
     const empty = !w || !w.days.length ? `<div class="card empty"><div class="big">Pusty tydzień</div><button class="btn primary" data-act="addDay">Dodaj dzień</button></div>` : "";
-    return top + `<div class="stack">${backupBanner()}${days}${empty}${w ? musclesCard(w) : ""}</div>`;
+    return top + `<div class="stack">${backupBanner()}${days}${empty}${w ? musclesCard(w) : ""}
+      <div class="links-row"><button class="btn" data-act="tab" data-tab="exercises">Ćwiczenia</button><button class="btn" data-act="plans">Moje treningi</button><button class="btn" data-act="startPlan">+ Gotowy plan</button></div></div>`;
+  }
+
+  // ---- Start: najbliższy trening, ten tydzień, Gniazdo (na razie zapowiedź)
+  /** Najbliższy dzień do zrobienia w bieżącym bloku: pierwszy niedokończony (z wpisami), licząc od tygodnia z dzisiejszą datą. */
+  function nextDay() {
+    const b = block(); if (!b) return null;
+    const t = today();
+    let wi0 = b.weeks.findIndex((w) => w.days.some((d) => d.date && d.date >= t));
+    if (wi0 < 0) wi0 = Math.max(0, b.weeks.length - 1);
+    // cofnij się, jeśli we wcześniejszym tygodniu został dzień rozpoczęty, ale niedokończony
+    for (let wi = 0; wi < b.weeks.length; wi++) for (let di = 0; di < b.weeks[wi].days.length; di++) {
+      const d = b.weeks[wi].days[di], n = d.entries.length, done = d.entries.filter((e) => e.log).length;
+      if (!n || done === n) continue;
+      if (wi < wi0 && done === 0) continue;
+      return { b, wi, di, d, n, done };
+    }
+    return null;
+  }
+  function viewHome() {
+    if (!plan()) return viewTrain();
+    const p = plan(), nx = nextDay(), t = today();
+    let hero;
+    if (nx) {
+      const when = nx.d.date === t ? "dziś" : nx.d.date ? fmtDate(nx.d.date) : "";
+      const late = nx.d.date && nx.d.date < t && !nx.done;
+      hero = `<div class="home-hero">
+        <div class="home-brand"><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
+        <div class="home-next"><span class="home-k">${nx.done ? "Trening w toku" : "Następny trening"}${when ? " · " + esc(when) : ""}${late ? " (zaległy)" : ""}</span>
+          <span class="home-t">${esc(nx.d.name)}</span>
+          <span class="home-s">${esc(p.name)} · ${esc(nx.b.name)} · tydzień ${nx.wi + 1} · ${nx.n} ${nx.n === 1 ? "ćwiczenie" : nx.n < 5 ? "ćwiczenia" : "ćwiczeń"}${nx.done ? ` · zrobione ${nx.done}/${nx.n}` : ""}</span></div>
+        <button class="btn primary home-go" data-act="homeGo" data-w="${nx.wi}" data-d="${nx.di}">${nx.done ? "Wróć do treningu" : "Zacznij trening"}</button></div>`;
+    } else {
+      hero = `<div class="home-hero">
+        <div class="home-brand"><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
+        <div class="home-next"><span class="home-k">${esc(p.name)}</span><span class="home-t">Blok zrobiony</span>
+          <span class="home-s">Dodaj kolejny tydzień albo nowy blok.</span></div>
+        <button class="btn primary home-go" data-act="tab" data-tab="train">Przejdź do planu</button></div>`;
+    }
+    // ten tydzień: tydzień bloku z najbliższym treningiem
+    const b = nx ? nx.b : block();
+    const w = b && b.weeks[nx ? nx.wi : Math.max(0, b.weeks.length - 1)];
+    let week = "";
+    if (w) {
+      const daysDone = w.days.filter((d) => d.entries.length && d.entries.every((e) => e.log)).length;
+      let sets = 0, setsPlan = 0;
+      for (const d of w.days) for (const e of d.entries) { const n = planSets(e); setsPlan += n; if (e.log) sets += n; }
+      week = `<div class="card home-week"><div class="label">Ten tydzień · ${esc(b.name)}, tydzień ${b.weeks.indexOf(w) + 1}</div>
+        <div class="home-stats"><div><b>${daysDone}/${w.days.length}</b><span>treningi</span></div><div><b>${sets}</b><span>z ${setsPlan} serii</span></div></div></div>`;
+    }
+    const nest = `<div class="card home-nest"><div class="label">Gniazdo · wkrótce</div>
+      <p class="small muted" style="margin:0">Tu pojawią się znajomi, czat z trenerem i plany od innych osób. Na razie: gotowe plany.</p>
+      <button class="btn" data-act="startPlan">Gotowe plany</button></div>`;
+    return `<div class="stack home">${hero}${backupBanner()}${week}${nest}</div>`;
   }
 
   function viewDay(b, wi, d, di) {
@@ -673,7 +728,7 @@
       const rows = g.items.map(([e, ei]) => viewEntry(b, wi, d, di, e, ei, flags)).join("");
       return `<div class="exg"><div class="exg-name">${esc(exName(g.exId))}${fam}</div>${rows}</div>`;
     }).join("");
-    return `<section class="day ${dayClass(di)}" aria-label="${esc(d.name)}">
+    return `<section class="day ${dayClass(di)}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
       <div class="day-head"><span class="day-title">${esc(d.name)}</span><span class="day-date">${esc(fmtDate(d.date))}</span>
         <span class="day-count">${done}/${total}</span>
         <button class="icon-btn" data-act="dayMenu" ${refAttr(b, wi, di)} aria-label="Opcje dnia">⋯</button></div>
@@ -942,6 +997,7 @@
       return `<div class="card"><div class="label">${byMuscle ? MUSCLE[f] : FAMILY[f]} · ${items.length}</div>${rows}</div>`;
     }).join("");
     return `<div class="stack">
+      <button class="back-link" data-act="tab" data-tab="train">‹ Trening</button>
       <h2 class="h2">Ćwiczenia</h2>
       <input class="input" id="f-search" type="search" placeholder="Szukaj ćwiczenia" value="${esc(ui.search)}" data-input="search" aria-label="Szukaj ćwiczenia">
       <div class="seg" role="group" aria-label="Grupowanie ćwiczeń"><button data-act="exGroup" data-v="family" aria-pressed="${!byMuscle}">Według bojów</button><button data-act="exGroup" data-v="muscle" aria-pressed="${byMuscle}">Według partii</button></div>
@@ -961,7 +1017,7 @@
     const skins = Object.entries(SKINS).map(([id, k]) => `<button class="look-opt" data-act="lookSkin" data-v="${id}" aria-pressed="${look.skin === id}">
       <span class="swatch">${k.sw.map((c) => `<i style="background:${c}"></i>`).join("")}</span><span><b>${k.name}</b><span>${k.desc}</span></span></button>`).join("");
     return `<div class="stack">
-      <h2 class="h2">Więcej</h2>
+      <h2 class="h2">Profil i ustawienia</h2>
       ${acctCard()}
       <div class="card" style="display:grid;gap:10px"><div class="label">Widok</div>
         <div class="seg" role="group" aria-label="Widok aplikacji"><button data-act="uiMode" data-v="simple" aria-pressed="${!adv()}">Prosty</button><button data-act="uiMode" data-v="advanced" aria-pressed="${adv()}">Zaawansowany</button></div>
@@ -2639,6 +2695,12 @@
   // ---------------------------------------------------------------- zdarzenia
   const actions = {
     tab(el) { ui.tab = el.dataset.tab; closeSheet(true); render(); window.scrollTo(0, 0); },
+    homeGo(el) {
+      const nx = nextDay(); if (!nx) { ui.tab = "train"; render(); return; }
+      ui.blockId = nx.b.id; ui.wi = +el.dataset.w; ui.tab = "train"; render();
+      const sec = document.getElementById("day-" + nx.b.weeks[ui.wi].days[+el.dataset.d].id);
+      if (sec) sec.scrollIntoView({ block: "start" }); else window.scrollTo(0, 0);
+    },
     week(el) { ui.wi = +el.dataset.i; render(); },
     blocks() { sheetBlocks(); },
     pickBlock(el) { selectPlanBlock(el.dataset.id); closeSheet(); window.scrollTo(0, 0); },
@@ -3023,7 +3085,7 @@
     window.addEventListener("popstate", () => {
       clearTimeout(rearm);
       if (sheetOpen()) { closeSheet(); guard(); armed = false; return; }
-      if (ui.tab !== "train") { ui.tab = "train"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
+      if (ui.tab !== "home" && plan()) { ui.tab = ui.tab === "exercises" ? "train" : "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
       if (!armed) {
         // pierwsze „wstecz” na planie: zostajemy na wpisie bazowym, kolejne naciśnięcie zamknie aplikację
         armed = true; toast("Naciśnij „wstecz” jeszcze raz, aby zamknąć aplikację.");
@@ -3041,7 +3103,7 @@
   window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (ui.tab === "progress") drawChart(); }, 150); });
 
   // ---------------------------------------------------------------- start
-  try { const u = JSON.parse(localStorage.getItem("trening-ui") || "{}"); if (u.tab) ui.tab = u.tab; if (u.ex) ui.ex = u.ex; if (u.planId) ui.planId = u.planId; if (u.pos && typeof u.pos === "object") ui.pos = u.pos; if (u.exGroup) ui.exGroup = u.exGroup; } catch { }
+  try { const u = JSON.parse(localStorage.getItem("trening-ui") || "{}"); if (u.ex) ui.ex = u.ex; if (u.planId) ui.planId = u.planId; if (u.pos && typeof u.pos === "object") ui.pos = u.pos; if (u.exGroup) ui.exGroup = u.exGroup; } catch { }
   render();
   Store.connect();
 })();
