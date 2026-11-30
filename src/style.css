@@ -534,3 +534,8 @@ body.in-wk .tabbar-wk { display: grid; }
 .wk-kpis span { font-size: 0.75rem; color: var(--muted); }
 .wk-rec { display: grid; gap: 4px; padding: 1rem; border-radius: var(--r-md, 14px); background: #121316; color: #f8f9fa; }
 .wk-rec b { font-size: 1.0625rem; }
+
+/* Cała aplikacja jak natywna: przytrzymanie palca nie zaznacza tekstu i nie otwiera wyszukiwania Chrome („Dotknij, aby wyszukać”).
+   Pola do wpisywania działają normalnie. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
