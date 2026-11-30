@@ -874,7 +874,8 @@
   function restPill() {
     const left = restLeft();
     if (left == null) return `<button class="wk-rest idle" data-act="restGo">Przerwa ▸</button>`;
-    return `<button class="wk-rest${left <= 0 ? " over" : ""}" data-act="wkView" data-v="timer"><span class="num" id="wk-rest">${fmtRest(left)}</span><small>przerwa</small></button>`;
+    // po czasie (czerwone) dotknięcie zeruje minutnik; w trakcie przerwy otwiera ekran Minutnik
+    return `<button class="wk-rest${left <= 0 ? " over" : ""}" data-act="restPill"><span class="num" id="wk-rest">${fmtRest(left)}</span><small>przerwa</small></button>`;
   }
   function restTick() {
     if (!WK) return;
@@ -2904,6 +2905,11 @@
       WK.rest.end = d > 0 ? Math.max(now, WK.rest.end) + d * 1000 : Math.max(now, WK.rest.end + d * 1000); WK.rest.dur = Math.max(15, WK.rest.dur + d);
       WK.rest.done = WK.rest.done && WK.rest.end <= now;
       wkSave(); restArm(); render();
+    },
+    restPill() {
+      const left = restLeft();
+      if (left != null && left <= 0) { WK.rest = null; wkSave(); restArm(); render(); return; }
+      WK.view = "timer"; wkSave(); closeSheet(true); render(); window.scrollTo(0, 0);
     },
     restSkip() { if (!WK) return; WK.rest = null; wkSave(); restArm(); render(); },
     restPreset(el) {
