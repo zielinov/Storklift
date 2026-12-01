@@ -8,3 +8,7 @@ native/node_modules/
 native/package-lock.json
 *.keystore
 *.jks
+# zrzuty z testów w katalogu głównym (ikony zostają)
+/*.png
+!/icon-*.png
+!/apple-touch-icon.png
