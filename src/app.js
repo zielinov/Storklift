@@ -736,14 +736,14 @@
       const when = nx.d.date === t ? "dziś" : nx.d.date ? fmtDate(nx.d.date) : "";
       const late = nx.d.date && nx.d.date < t && !nx.done;
       hero = `<div class="home-hero">
-        <div class="home-brand"><img class="home-logo" src="${MASCOT}" alt=""><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
+        <div class="home-brand"><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
         <div class="home-next"><span class="home-k">${nx.done ? "Trening w toku" : "Następny trening"}${when ? " · " + esc(when) : ""}${late ? " (zaległy)" : ""}</span>
           <span class="home-t">${esc(nx.d.name)}</span>
           <span class="home-s">${esc(p.name)} · ${esc(nx.b.name)} · tydzień ${nx.wi + 1} · ${nx.n} ${nx.n === 1 ? "ćwiczenie" : nx.n < 5 ? "ćwiczenia" : "ćwiczeń"}${nx.done ? ` · zrobione ${nx.done}/${nx.n}` : ""}</span></div>
         <button class="btn primary home-go" data-act="homeGo" data-w="${nx.wi}" data-d="${nx.di}">${nx.done ? "Wróć do treningu" : "Zacznij trening"}</button></div>`;
     } else {
       hero = `<div class="home-hero">
-        <div class="home-brand"><img class="home-logo" src="${MASCOT}" alt=""><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
+        <div class="home-brand"><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
         <div class="home-next"><span class="home-k">${esc(p.name)}</span><span class="home-t">Blok zrobiony</span>
           <span class="home-s">Dodaj kolejny tydzień albo nowy blok.</span></div>
         <button class="btn primary home-go" data-act="tab" data-tab="train">Przejdź do planu</button></div>`;
