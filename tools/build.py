@@ -20,8 +20,9 @@ except Exception:
     n = 0
 import base64
 MASCOT = "data:image/png;base64," + base64.b64encode(open(os.path.join(ROOT, "assets/logo-small.png"), "rb").read()).decode()
+STORK = "data:image/png;base64," + base64.b64encode(open(os.path.join(ROOT, "assets/stork-small.png"), "rb").read()).decode()
 VERSION = f"0.{n} ({datetime.date.today().strftime('%d.%m.%Y')})"
-body = rd("src/template.html").replace("/*CSS*/", rd("src/style.css")).replace("/*ENGINE*/", rd("src/engine.js")).replace("/*STARTER*/", rd("src/starter.js")).replace("/*APP*/", rd("src/app.js").replace("/*VERSION*/", VERSION).replace("/*MASCOT*/", MASCOT))
+body = rd("src/template.html").replace("/*CSS*/", rd("src/style.css")).replace("/*ENGINE*/", rd("src/engine.js")).replace("/*STARTER*/", rd("src/starter.js")).replace("/*APP*/", rd("src/app.js").replace("/*VERSION*/", VERSION).replace("/*MASCOT*/", MASCOT).replace("/*STORK*/", STORK))
 
 # 1. artefakt w Claude
 os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)

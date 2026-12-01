@@ -16,6 +16,7 @@
     return withDow ? `${DOW[d.getDay()]} ${s}` : s;
   };
   const APP_VERSION = "/*VERSION*/"; // wstawia tools/build.py
+  const STORK = "/*STORK*/"; // sam bocian bez napisu (assets/stork-small.png): tam, gdzie nazwa aplikacji jest już widoczna
   const MASCOT = "/*MASCOT*/"; // logo Storklift (data URI z assets/logo-small.png, wstawia tools/build.py)
   // formularz Google ze zgłoszeniami; aplikacja sama wpisuje wersję i telefon (pola formularza: entry.*)
   const FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdYoIdUca2_XnEIrDSl7LDxyV-Q-695s4n1idyAw5myLxcqww/viewform?usp=pp_url";
@@ -725,7 +726,7 @@
     if (!any) return "";
     const days = last ? daysDiff(last, today()) : null;
     if (days != null && days < 8) return "";
-    return `<div class="card stork-card"><img src="${MASCOT}" alt="">
+    return `<div class="card stork-card"><img src="${STORK}" alt="">
       <div><b>Don't be a stork.</b><span>${days == null ? "Nie widzę jeszcze żadnego dnia nóg w Twoich wynikach." : `Ostatni dzień nóg: ${days} ${plural(days, "dzień", "dni", "dni")} temu.`} Never skip leg day.</span></div></div>`;
   }
   function viewHome() {
@@ -980,7 +981,7 @@
     const vol = s.vol >= 1000 ? `${F(s.vol / 1000, 1)} t` : s.vol > 0 ? `${F(Math.round(s.vol))} kg` : "–";
     const recs = s.recs.length ? `<div class="wk-rec"><span class="wk-live">${s.recs.length === 1 ? "Nowy rekord" : "Nowe rekordy"}</span>${s.recs.map((r) => `<b>${esc(r)}</b>`).join("")}</div>` : "";
     return `<div class="stack wk-sum">
-      <div class="sum-hero"><img src="${MASCOT}" alt=""><div><div class="wk-done">Trening zakończony</div><h2 class="wk-sum-t">${esc(s.name)}</h2>
+      <div class="sum-hero"><img src="${STORK}" alt=""><div><div class="wk-done">Trening zakończony</div><h2 class="wk-sum-t">${esc(s.name)}</h2>
         <p class="sum-sub">${s.legs ? "Nogi zaliczone. Nie jesteś bocianem." : "Dobra robota."}${s.done < s.n ? ` Zapisane ćwiczenia: ${s.done} z ${s.n}.` : ""}</p></div></div>
       <div class="wk-kpis"><div class="card"><b class="num">${fmtDur(s.ms)}</b><span>czas</span></div><div class="card"><b class="num">${s.sets}</b><span>${s.sets === 1 ? "seria" : s.sets % 10 >= 2 && s.sets % 10 <= 4 && (s.sets % 100 < 10 || s.sets % 100 >= 20) ? "serie" : "serii"}</span></div><div class="card"><b class="num">${vol}</b><span>objętość</span></div></div>
       ${recs}
@@ -1220,7 +1221,7 @@
   function viewProgress() {
     const counts = usedExercises();
     const list = Object.values(S.exercises).filter((x) => counts.has(x.id) && !x.bw);
-    if (!list.length) return `<div class="stack"><h2 class="h2">Postęp</h2><div class="card empty"><img class="empty-stork" src="${MASCOT}" alt=""><div class="big">Brak wyników</div><p class="muted">Zapisz pierwsze serie, a tu pojawi się e1RM i jego trend.</p></div>${progTiles()}${galleryCard()}</div>`;
+    if (!list.length) return `<div class="stack"><h2 class="h2">Postęp</h2><div class="card empty"><img class="empty-stork" src="${STORK}" alt=""><div class="big">Brak wyników</div><p class="muted">Zapisz pierwsze serie, a tu pojawi się e1RM i jego trend.</p></div>${progTiles()}${galleryCard()}</div>`;
     if (!ui.ex || !list.some((x) => x.id === ui.ex)) ui.ex = list[0].id;
     const order = ["squat", "bench", "deadlift", "other"];
     const opts = order.map((f) => {
