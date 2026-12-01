@@ -731,6 +731,119 @@
     return `<div class="card stork-card"><img src="${STORK}" alt="">
       <div><b>Don't be a stork.</b><span>${days == null ? "Nie widzę jeszcze żadnego dnia nóg w Twoich wynikach." : `Ostatni dzień nóg: ${days} ${plural(days, "dzień", "dni", "dni")} temu.`} Never skip leg day.</span></div></div>`;
   }
+
+  // ================= punkt 2 planu (01.12.2026): z danych do motywacji =================
+  const COMP_FAMS = ["squat", "bench", "deadlift"];
+  const compEx = (f) => Object.values(S.exercises).find((x) => x.comp && x.family === f) || null;
+  // wszystkie serie z wynikiem: [{exId, kg, reps, date}]
+  function allSets() {
+    const out = [];
+    for (const b of S.blocks) for (const w of b.weeks) for (const d of w.days) for (const e of d.entries) {
+      if (!e.log) continue;
+      const date = e.log.at || d.date || "";
+      const list = Array.isArray(e.log.sets) && e.log.sets.length ? e.log.sets : [{ kg: e.log.kg, reps: e.log.reps != null ? e.log.reps : E.targetReps(e) }];
+      for (const x of list) if (Number(x.kg) > 0 && Number(x.reps) > 0) out.push({ exId: e.exId, kg: Number(x.kg), reps: Number(x.reps), date });
+    }
+    return out;
+  }
+  // rekordy na powtórzenia: najcięższy ciężar zrobiony na co najmniej N powtórzeń
+  const REP_RM = [1, 3, 5, 10];
+  function repRecords() {
+    const m = new Map();
+    for (const x of allSets()) {
+      if ((S.exercises[x.exId] || {}).bw) continue;
+      const r = m.get(x.exId) || {};
+      for (const n of REP_RM) if (x.reps >= n && (!r[n] || x.kg > r[n].kg)) r[n] = { kg: x.kg, date: x.date };
+      m.set(x.exId, r);
+    }
+    return m;
+  }
+  // regularność: dni z wynikiem
+  function trainingDates() {
+    const set = new Set();
+    for (const b of S.blocks) for (const w of b.weeks) for (const d of w.days) for (const e of d.entries) if (e.log) { const dt = e.log.at || d.date; if (dt) set.add(dt); }
+    return set;
+  }
+  const mondayOf = (iso) => { const t = new Date(iso + "T12:00:00Z"); const wd = (t.getUTCDay() + 6) % 7; return E.addDays(iso, -wd); };
+  function regularityCard() {
+    const dates = trainingDates(); if (!dates.size) return "";
+    const thisMon = mondayOf(today()), WEEKS = 12;
+    const cols = [];
+    for (let i = WEEKS - 1; i >= 0; i--) {
+      const mon = E.addDays(thisMon, -7 * i);
+      cols.push(Array.from({ length: 7 }, (_, k) => { const d = E.addDays(mon, k); return { d, on: dates.has(d), future: d > today() }; }));
+    }
+    // seria tygodni z treningiem (bieżący tydzień liczy się, jeśli już był trening; jeśli nie — liczymy od poprzedniego)
+    let streak = 0;
+    for (let i = 0; i < 104; i++) {
+      const mon = E.addDays(thisMon, -7 * i); let any = false;
+      for (let k = 0; k < 7; k++) if (dates.has(E.addDays(mon, k))) { any = true; break; }
+      if (any) streak++; else if (i === 0) continue; else break;
+    }
+    const month = today().slice(0, 7), inMonth = [...dates].filter((d) => d.startsWith(month)).length;
+    return `<div class="card reg"><div class="label">Regularność · 12 tygodni</div>
+      <div class="reg-grid" role="img" aria-label="Kalendarz treningów z 12 tygodni">${cols.map((c) => `<span class="reg-col">${c.map((x) => `<i class="${x.on ? "on" : ""}${x.future ? " fut" : ""}" title="${esc(fmtDate(x.d))}"></i>`).join("")}</span>`).join("")}</div>
+      <div class="home-stats"><div><b>${streak}</b><span>${plural(streak, "tydzień", "tygodnie", "tygodni")} z rzędu</span></div><div><b>${inMonth}</b><span>${plural(inMonth, "trening", "treningi", "treningów")} w tym miesiącu</span></div><div><b>${dates.size}</b><span>wszystkich</span></div></div></div>`;
+  }
+  // cel liczbowy: bój + kg (+ data); postęp z bieżącego e1RM, prognoza z trendu ostatnich 12 tygodni
+  function goalInfo() {
+    const s = S.settings, ex = s.goalEx && S.exercises[s.goalEx], kg = Number(s.goalKg);
+    if (!ex || !(kg > 0)) return null;
+    const cur = E.currentE1rm(S, ex.id), now = cur ? cur.value : null;
+    const sess = E.analyze(S, ex.id).sessions.filter((x) => x.reliable && !x.skipped && x.date >= E.addDays(today(), -84));
+    let perWeek = null;
+    if (sess.length >= 3) {
+      const t0 = Date.parse(sess[0].date), xs = sess.map((x) => (Date.parse(x.date) - t0) / 864e5), ys = sess.map((x) => x.value);
+      const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+      const den = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+      if (den > 0) perWeek = (xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / den) * 7;
+    }
+    let eta = null;
+    if (now != null && now < kg && perWeek > 0.1) eta = E.addDays(today(), Math.round(((kg - now) / perWeek) * 7));
+    const need = now != null && s.goalDate && s.goalDate > today() ? (kg - now) / Math.max(1, daysDiff(today(), s.goalDate) / 7) : null;
+    return { ex, kg, now, pct: now ? Math.min(100, Math.round((now / kg) * 100)) : 0, perWeek, eta, need, date: s.goalDate || null };
+  }
+  const goalText = () => { const g = goalInfo(); const s = S.settings; return (s.goal || "").trim() || (g ? `${(FAMILY[g.ex.family] && g.ex.comp ? FAMILY[g.ex.family] : g.ex.name).toLowerCase()} ${F(g.kg, 1)} kg` : ""); };
+  const MONTHS = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"];
+  const fmtMonth = (iso) => `${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
+  function goalCard() {
+    const g = goalInfo();
+    if (!g) return "";
+    const name = g.ex.comp && FAMILY[g.ex.family] ? FAMILY[g.ex.family] : g.ex.name;
+    const done = g.now != null && g.now >= g.kg;
+    let line = g.now == null ? "Pierwszy wynik z RPE pokaże, gdzie jesteś." : done ? "Cel osiągnięty! Czas na nowy." : `Brakuje ${F(g.kg - g.now, 1)} kg.`;
+    if (!done && g.now != null) {
+      if (g.eta) line += ` Przy obecnym tempie (+${F(g.perWeek, 1)} kg/tydz.) ok. ${fmtMonth(g.eta)}.`;
+      else if (g.perWeek != null) line += " Ostatnie tygodnie bez wzrostu e1RM.";
+      if (g.need != null && g.need > 0) line += ` Do ${fmtDate(g.date)} potrzeba +${F(g.need, 1)} kg/tydz.`;
+    }
+    return `<button class="card goal-card" data-act="profEdit"><div class="label">Cel · ${esc(name)} ${F(g.kg, 1)} kg</div>
+      <div class="goal-row"><b class="num">${g.now != null ? F(g.now, 1) : "–"}</b><span>/ ${F(g.kg, 1)} kg e1RM</span><span class="goal-pct">${g.pct}%</span></div>
+      <div class="home-bar"><i style="width:${g.pct}%"></i></div><span class="small muted">${esc(line)}</span></button>`;
+  }
+  // karta zawodnika: trzy boje, suma, punkty IPF GL (klasyczny trójbój)
+  const GL = { m: [1199.72839, 1025.18162, 0.00921], f: [610.32796, 1045.59282, 0.03048] };
+  const glPoints = (total, bw, sex) => { const c = GL[sex]; if (!c || !(total > 0) || !(bw > 0)) return null; return (total * 100) / (c[0] - c[1] * Math.exp(-c[2] * bw)); };
+  function athleteCard() {
+    const rr = repRecords(), body = bodyLog(), bw = body.length ? body[body.length - 1].kg : null, sex = S.settings.glSex;
+    let sumE = 0, sumR = 0, fullE = true, fullR = true;
+    const rows = COMP_FAMS.map((f) => {
+      const ex = compEx(f); if (!ex) { fullE = fullR = false; return ""; }
+      const cur = E.currentE1rm(S, ex.id), rec = (rr.get(ex.id) || {})[1], tm = adv() && plan() ? E.baseTm(S, plan().id, ex.id) : null;
+      if (cur) sumE += cur.value; else fullE = false;
+      if (rec) sumR += rec.kg; else fullR = false;
+      return `<tr><td><b>${esc(FAMILY[f])}</b></td><td>${cur ? F(cur.value, 1) : "–"}</td><td>${rec ? F(rec.kg, 2) : "–"}</td>${adv() ? `<td>${tm ? F(tm, 2) : "–"}</td>` : ""}</tr>`;
+    }).join("");
+    const pE = fullE ? glPoints(sumE, bw, sex) : null, pR = fullR ? glPoints(sumR, bw, sex) : null;
+    return `<div class="card"><div class="table-wrap"><table><thead><tr><th>Bój</th><th>e1RM</th><th>Rekord</th>${adv() ? "<th>TM</th>" : ""}</tr></thead><tbody>${rows}
+        <tr class="sum-row"><td><b>Suma</b></td><td><b>${fullE ? F(sumE, 1) : "–"}</b></td><td><b>${fullR ? F(sumR, 2) : "–"}</b></td>${adv() ? "<td></td>" : ""}</tr></tbody></table></div>
+        <p class="small muted" style="margin:8px 0 0">Rekord = najcięższy single. Suma liczy się, gdy są wszystkie trzy boje.</p></div>
+      <div class="card" style="display:grid;gap:10px"><div class="label">Punkty IPF GL (trójbój klasyczny)</div>
+        <div class="seg" role="group" aria-label="Tabela punktów"><button data-act="glSex" data-v="m" aria-pressed="${sex === "m"}">Tabela męska</button><button data-act="glSex" data-v="f" aria-pressed="${sex === "f"}">Tabela żeńska</button></div>
+        ${!bw ? `<p class="small muted" style="margin:0">Dodaj masę ciała w Postęp → Pomiary.</p>` : !sex ? `<p class="small muted" style="margin:0">Wybierz tabelę punktów IPF. Masa ciała: ${F(bw, 1)} kg.</p>`
+          : `<div class="home-stats"><div><b>${pR != null ? F(pR, 1) : "–"}</b><span>z rekordów</span></div><div><b>${pE != null ? F(pE, 1) : "–"}</b><span>z e1RM</span></div><div><b>${F(bw, 1)}</b><span>kg masy ciała</span></div></div>`}
+        <p class="small muted" style="margin:0">Punkty pozwalają porównać siłę osób o różnej masie ciała (jak na zawodach IPF). Wynik z e1RM to szacunek.</p></div>`;
+  }
   function viewHome() {
     if (!plan()) return viewTrain();
     const p = plan(), nx = nextDay(), t = today();
@@ -771,7 +884,7 @@
     const nest = `<div class="card home-nest"><div class="label">Gniazdo · wkrótce</div>
       <p class="small muted" style="margin:0">Tu pojawią się znajomi, czat z trenerem i plany od innych osób. Na razie: gotowe plany.</p>
       <button class="btn" data-act="startPlan">Gotowe plany</button></div>`;
-    return `<div class="stack home">${hero}${legNudge()}${backupBanner()}${week}${nest}</div>`;
+    return `<div class="stack home">${hero}${legNudge()}${backupBanner()}${goalCard()}${week}${nest}</div>`;
   }
 
   // ---- tryb treningu: jeden dzień, własny dolny pasek, podsumowanie. Trwający trening pamiętany w localStorage.
@@ -976,7 +1089,15 @@
       }
     }
     const legs = c.d.entries.some((e) => e.log && isLegs(e.exId));
-    return { bid: c.b.id, wi: c.wi, di: c.di, name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, legs, done: c.d.entries.filter((e) => e.log).length, n: c.d.entries.length };
+    // porównanie z poprzednim razem (to samo ćwiczenie, ostatni wynik przed tym dniem)
+    const cmp = [], seen2 = new Set();
+    for (const e of c.d.entries) {
+      if (!e.log || seen2.has(e.exId) || !(Number(e.log.kg) > 0)) continue; seen2.add(e.exId);
+      const prev = E.lastLogBefore(S, e.exId, c.d.date || today(), e.id);
+      cmp.push({ name: exName(e.exId), kg: Number(e.log.kg), reps: e.log.reps, prevKg: prev && Number(prev.log.kg) > 0 ? Number(prev.log.kg) : null, prevReps: prev ? prev.log.reps : null });
+    }
+    const nv = vids.filter((v) => v.d === c.d.id).length;
+    return { bid: c.b.id, wi: c.wi, di: c.di, name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, legs, cmp, nv, done: c.d.entries.filter((e) => e.log).length, n: c.d.entries.length };
   }
   function viewSummary() {
     const s = ui.summary;
@@ -987,6 +1108,11 @@
         <p class="sum-sub">${s.legs ? "Nogi zaliczone. Nie jesteś bocianem." : "Dobra robota."}${s.done < s.n ? ` Zapisane ćwiczenia: ${s.done} z ${s.n}.` : ""}</p></div></div>
       <div class="wk-kpis"><div class="card"><b class="num">${fmtDur(s.ms)}</b><span>czas</span></div><div class="card"><b class="num">${s.sets}</b><span>${s.sets === 1 ? "seria" : s.sets % 10 >= 2 && s.sets % 10 <= 4 && (s.sets % 100 < 10 || s.sets % 100 >= 20) ? "serie" : "serii"}</span></div><div class="card"><b class="num">${vol}</b><span>objętość</span></div></div>
       ${recs}
+      ${s.cmp && s.cmp.length ? `<div class="card"><div class="label">W porównaniu z poprzednim razem</div>${s.cmp.map((x) => {
+        const d = x.prevKg != null ? x.kg - x.prevKg : null;
+        const tag = d == null ? `<span class="pill info">pierwszy raz</span>` : d > 0 ? `<span class="pill good">+${F(d, 2)} kg</span>` : d < 0 ? `<span class="pill warn">−${F(-d, 2)} kg</span>` : x.reps != null && x.prevReps != null && x.reps > x.prevReps ? `<span class="pill good">+${x.reps - x.prevReps} powt.</span>` : `<span class="pill info">bez zmian</span>`;
+        return `<div class="sess"><div><b>${esc(x.name)}</b><div class="small muted">${F(x.kg, 2)} kg${x.reps != null ? ` × ${x.reps}` : ""}${x.prevKg != null ? ` · poprzednio ${F(x.prevKg, 2)} kg${x.prevReps != null ? ` × ${x.prevReps}` : ""}` : ""}</div></div>${tag}</div>`; }).join("")}</div>` : ""}
+      ${s.nv ? `<button class="btn" data-act="tab" data-v="progress">Nagrania z tego treningu: ${s.nv} · zobacz w Postępie</button>` : ""}
       ${(() => { const bb = S.blocks.find((x) => x.id === s.bid); return bb && bb.weeks[s.wi] && bb.weeks[s.wi].days[s.di] ? `<button class="btn" data-act="shareDay" ${refAttr(bb, s.wi, s.di)}>Pochwal się (obraz treningu)</button>` : ""; })()}
       <button class="btn primary home-go" data-act="wkDone">Gotowe</button></div>`;
   }
@@ -1274,7 +1400,7 @@
         <div class="chart-wrap" id="chart"></div>
         <div class="legend"><span><i style="background:var(--accent)"></i>e1RM sesji</span><span><i style="border:2px solid var(--muted);background:transparent"></i>niskie RPE lub pominięty (niewliczone)</span><span><i style="border:2px solid var(--bad);background:transparent"></i>podejrzany skok</span><span><i style="background:none;border-top:2px dashed var(--ink-2);border-radius:0;height:0;width:.875rem"></i>bieżący e1RM</span></div>
       </div>
-      ${progTiles()}${weekMuscles()}${galleryCard()}
+      ${progTiles()}${regularityCard()}${weekMuscles()}${galleryCard()}
       ${(() => {
         const items = [];
         for (const b of S.blocks) b.weeks.forEach((w, wi) => w.days.forEach((d, di) => d.entries.forEach((e, ei) => {
@@ -1341,10 +1467,12 @@
       ${list.length > 6 ? `<button class="btn link" data-act="allVids">${ui.allVids ? "Pokaż mniej" : `Pokaż wszystkie (${list.length})`}</button>` : ""}</div>`;
   }
   function sheetRecords() {
-    const rec = records();
-    openSheet(`<div><h3>Rekordy</h3><div class="sub">Najcięższy single (1 powtórzenie, dowolne RPE) w każdym ćwiczeniu.</div></div>
-      ${rec.length ? `<div>${rec.map((r) => `<div class="sess"><div><b>${esc(exName(r.exId))}</b><div class="small muted">${esc(fmtDate(r.date))}</div></div><div class="num" style="font-size:1.375rem;font-weight:700">${F(r.kg, 2)} kg</div></div>`).join("")}</div>`
-        : `<p class="muted">Jeszcze nie ma rekordów. Zapisz serię na 1 powtórzenie, a pojawi się tutaj.</p>`}`);
+    const rr = repRecords(), ord = { squat: 0, bench: 1, deadlift: 2, other: 3 };
+    const ids = [...rr.keys()].sort((a, b) => { const A = S.exercises[a] || {}, B = S.exercises[b] || {}; return (B.comp - A.comp) || (ord[A.family] ?? 3) - (ord[B.family] ?? 3) || exName(a).localeCompare(exName(b)); });
+    openSheet(`<div><h3>Rekordy</h3><div class="sub">Najcięższy ciężar na co najmniej 1, 3, 5 i 10 powtórzeń. Rekord (single) to kolumna 1RM.</div></div>
+      ${ids.length ? `<div class="table-wrap"><table class="rm-table"><thead><tr><th>Ćwiczenie</th>${REP_RM.map((n) => `<th>${n}RM</th>`).join("")}</tr></thead><tbody>
+        ${ids.map((id) => `<tr><td>${esc(exName(id))}</td>${REP_RM.map((n) => { const r = rr.get(id)[n]; return `<td${r && n === 1 ? ' class="rm1"' : ""}>${r ? F(r.kg, 2) : "–"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`
+        : `<p class="muted">Jeszcze nie ma rekordów. Zapisz pierwsze serie, a pojawią się tutaj.</p>`}`);
   }
   function sheetBody() {
     const body = bodyLog().reverse();
@@ -1578,6 +1706,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
           <span class="small muted">Plan i wyniki jako tekst z tabelami (Markdown), który czatbot czyta bez problemu. Wklej go i zadaj własne pytanie.</span>
           <label class="check"><input type="checkbox" id="tx-future"> Dołącz wszystkie przyszłe tygodnie (sam plan)</label>
           <div class="btn-row"><button class="btn" data-act="exportTrainer" data-v="copy">Kopiuj tekst</button><button class="btn" data-act="exportTrainer" data-v="file">Pobierz plik</button></div></div></div>` : ""}`,
+      card: () => athleteCard(),
       about: () => `      <div class="card" style="display:grid;gap:10px"><div class="label">O aplikacji</div>
         <p class="small" style="margin:0"><b>Storklift</b> — dziennik treningu siłowego dla trójboistów: prowadzisz plan od trenera (RPE, % Training maxa, serie z top seta), a aplikacja podpowiada ciężary i liczy e1RM.</p>
         <p class="small muted" style="margin:0">${Store.mode === "cloud" ? "W tej wersji dane są na Twoim koncie Claude." : Acct.on() ? "Dane są w tym telefonie i na Twoim koncie (serwer Supabase w UE). Widzisz je tylko Ty." : "Bez logowania Twoje dane nie opuszczają tego urządzenia, dlatego rób kopie zapasowe albo załóż konto."} Aplikacja nie zastępuje trenera ani lekarza — ciężary to podpowiedzi, a decyzja na treningu należy do Ciebie.</p>
@@ -1585,10 +1714,10 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
         ${FEEDBACK_URL ? `<div class="btn-row"><button class="btn primary" data-act="feedback">Zgłoś błąd albo pomysł</button></div>` : ""}</div>
       <div class="card"><details><summary>Jak aplikacja liczy</summary>${howHtml()}</details></div>`,
     };
-    const SUB = { acct: "Konto i synchronizacja", view: "Widok i wygląd", save: "Zapis i obliczenia", data: "Kopia, eksport, import", about: "O aplikacji i zgłoszenia" };
+    const SUB = { card: "Karta zawodnika", acct: "Konto i synchronizacja", view: "Widok i wygląd", save: "Zapis i obliczenia", data: "Kopia, eksport, import", about: "O aplikacji i zgłoszenia" };
     if (ui.sub && SUB[ui.sub]) return `<div class="stack prof-sub"><button class="back-link" data-act="profSub" data-v="">‹ Profil</button><h2 class="h2">${SUB[ui.sub]}</h2>${P[ui.sub]()}</div>`;
     ui.sub = null;
-    const name = (s.name || "").trim(), goal = (s.goal || "").trim();
+    const name = (s.name || "").trim(), goal = goalText();
     const row = (act, v, t, sub) => `<button class="prof-row" data-act="${act}" data-v="${v}"><span><span class="t">${t}</span>${sub ? `<span class="s">${sub}</span>` : ""}</span><span class="chev" aria-hidden="true">›</span></button>`;
     const acctSub = Acct.on && Acct.on() ? esc((Acct.sess && Acct.sess.user && Acct.sess.user.email) || "zalogowany") : "bez konta: dane tylko w tym telefonie";
     return `<div class="stack prof">
@@ -1597,6 +1726,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       ${backupBanner()}
       <div class="card prof-list">
         ${row("profEdit", "", "Cel treningowy", goal ? esc(goal) : "np. przysiad 160 kg")}
+        ${row("profSub", "card", "Karta zawodnika", "e1RM, rekordy, suma i punkty IPF")}
         ${row("tab", "exercises", "Katalog ćwiczeń", adv() ? "biblioteka, e1RM i Training max" : "biblioteka i Twoje ćwiczenia")}
         ${row("soon", "Znajomi", "Znajomi", "wkrótce w Gnieździe")}
       </div>
@@ -3285,11 +3415,17 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       const s = S.settings;
       openSheet(`<div><h3>Twój profil</h3><div class="sub">Imię i cel widać tylko u Ciebie.</div></div>
         <label class="field"><span>Imię</span><input class="input" id="p-name" maxlength="40" value="${esc(s.name || "")}" placeholder="np. Paweł"></label>
-        <label class="field"><span>Cel treningowy</span><input class="input" id="p-goal" maxlength="80" value="${esc(s.goal || "")}" placeholder="np. przysiad 160 kg"></label>
+        <div class="field"><span>Cel liczbowy (pasek postępu na Starcie)</span>
+          <div class="row2"><select class="input" id="p-gex" aria-label="Ćwiczenie celu"><option value="">— bez celu —</option>${COMP_FAMS.map(compEx).filter(Boolean).concat(Object.values(S.exercises).filter((x) => !x.comp && !x.bw && usedExercises().has(x.id))).map((x) => `<option value="${esc(x.id)}" ${s.goalEx === x.id ? "selected" : ""}>${esc(x.comp && FAMILY[x.family] ? FAMILY[x.family] : x.name)}</option>`).join("")}</select>
+          <input class="input num" id="p-gkg" inputmode="decimal" placeholder="kg e1RM" value="${s.goalKg ? F(s.goalKg, 1) : ""}" aria-label="Cel w kg"></div>
+          <label class="field"><span class="small muted">Do kiedy (nieobowiązkowe)</span><input class="input" id="p-gdate" type="date" value="${esc(s.goalDate || "")}"></label></div>
+        <label class="field"><span>Opis celu (nieobowiązkowe)</span><input class="input" id="p-goal" maxlength="80" value="${esc(s.goal || "")}" placeholder="np. start na mistrzostwach okręgu"></label>
         <div class="btn-row"><button class="btn primary" data-act="profSave">Zapisz</button></div>`);
     },
     profSave() {
       S.settings.name = ($("#p-name").value || "").trim() || null; S.settings.goal = ($("#p-goal").value || "").trim() || null;
+      const gk = parseNum($("#p-gkg").value);
+      S.settings.goalEx = $("#p-gex").value || null; S.settings.goalKg = S.settings.goalEx && gk > 0 ? gk : null; S.settings.goalDate = S.settings.goalEx ? $("#p-gdate").value || null : null;
       Store.touchMeta(); closeSheet(); toast("Zapisano profil.");
     },
     homeGo(el) {
@@ -3346,6 +3482,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     },
     progEx(el) { ui.ex = el.dataset.v; ui.allSess = false; render(); },
     howSheet() { openSheet(`<div><h3>Jak aplikacja liczy</h3><div class="sub">e1RM, sugestie ciężaru i progresje.</div></div><div class="how">${howHtml()}</div>`); },
+    glSex(el) { S.settings.glSex = el.dataset.v; Store.touchMeta(); render(); },
     restPill() {
       const left = restLeft();
       if (left != null && left <= 0) { WK.rest = null; wkSave(); restArm(); render(); return; }
