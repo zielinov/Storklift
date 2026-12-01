@@ -198,6 +198,8 @@
       return (a.start || "").localeCompare(b.start || "");
     });
   }
+  // w nagłówku Treningu stan zapisu tylko wtedy, gdy coś wymaga uwagi (porządki 01.12.2026); pełny stan w Profilu → Konto
+  const syncTrouble = () => { const h = syncBadge(); return /sync err|czeka|Łączenie/.test(h) ? h : ""; };
   function syncBadge() {
     const m = Store.mode, s = Store.sync;
     if (m === "local" && Acct.on()) {
@@ -640,7 +642,7 @@
     }
     const b = block();
     if (!b) {
-      return `<div class="top"><div class="top-row"><div class="titles"><button class="plan-btn" data-act="plans">${esc(p.name)} <span class="caret">▾</span></button></div><div class="top-meta">${syncBadge()}</div></div></div>
+      return `<div class="top"><div class="top-row"><div class="titles"><button class="plan-btn" data-act="plans">${esc(p.name)} <span class="caret">▾</span></button></div><div class="top-meta">${syncTrouble()}</div></div></div>
         <div class="stack"><div class="card empty"><div class="big">Pusty trening</div>
         <p class="muted">Dodaj pierwszy blok. Możesz zacząć od zera albo skopiować tydzień z innego treningu.</p>
         <button class="btn primary" data-act="newBlock">Utwórz pierwszy blok</button></div></div>`;
@@ -659,7 +661,7 @@
           <button class="plan-btn" data-act="plans" aria-label="Zmień trening">${esc(p.name)} <span class="caret">▾</span></button>
           <button class="block-btn" data-act="blocks" aria-label="Zmień blok">${esc(b.name)}<span class="caret">▾</span></button>
         </div>
-        <div class="top-meta">${esc(range)}<br>${syncBadge()}</div>
+        <div class="top-meta">${esc(range)}${syncTrouble() ? "<br>" + syncTrouble() : ""}</div>
       </div>
       <div class="weeks" role="toolbar" aria-label="Tygodnie">${chips}
         <button class="chip ghost" data-act="addWeek" aria-label="Dodaj tydzień">+ tydzień</button>
@@ -669,8 +671,8 @@
     const nx = nextDay();
     const days = w ? w.days.map((d, di) => (openDays.has(d.id) ? viewDay(b, ui.wi, d, di, true) : viewDayRow(b, ui.wi, d, di, nx))).join("") : "";
     const empty = !w || !w.days.length ? `<div class="card empty"><div class="big">Pusty tydzień</div><button class="btn primary" data-act="addDay">Dodaj dzień</button></div>` : "";
-    return top + `<div class="stack">${days}${empty}${w ? musclesCard(w) : ""}
-      <div class="links-row"><button class="btn" data-act="plans">Moje treningi</button><button class="btn" data-act="startPlan">+ Gotowy plan</button></div></div>`;
+    return top + `<div class="stack">${days}${empty}
+      <div class="links-row"><button class="btn" data-act="plans">Moje treningi i gotowe plany</button></div></div>`;
   }
 
   // ---- Start: najbliższy trening, ten tydzień, Gniazdo (na razie zapowiedź)
@@ -974,7 +976,7 @@
       }
     }
     const legs = c.d.entries.some((e) => e.log && isLegs(e.exId));
-    return { name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, legs, done: c.d.entries.filter((e) => e.log).length, n: c.d.entries.length };
+    return { bid: c.b.id, wi: c.wi, di: c.di, name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, legs, done: c.d.entries.filter((e) => e.log).length, n: c.d.entries.length };
   }
   function viewSummary() {
     const s = ui.summary;
@@ -985,6 +987,7 @@
         <p class="sum-sub">${s.legs ? "Nogi zaliczone. Nie jesteś bocianem." : "Dobra robota."}${s.done < s.n ? ` Zapisane ćwiczenia: ${s.done} z ${s.n}.` : ""}</p></div></div>
       <div class="wk-kpis"><div class="card"><b class="num">${fmtDur(s.ms)}</b><span>czas</span></div><div class="card"><b class="num">${s.sets}</b><span>${s.sets === 1 ? "seria" : s.sets % 10 >= 2 && s.sets % 10 <= 4 && (s.sets % 100 < 10 || s.sets % 100 >= 20) ? "serie" : "serii"}</span></div><div class="card"><b class="num">${vol}</b><span>objętość</span></div></div>
       ${recs}
+      ${(() => { const bb = S.blocks.find((x) => x.id === s.bid); return bb && bb.weeks[s.wi] && bb.weeks[s.wi].days[s.di] ? `<button class="btn" data-act="shareDay" ${refAttr(bb, s.wi, s.di)}>Pochwal się (obraz treningu)</button>` : ""; })()}
       <button class="btn primary home-go" data-act="wkDone">Gotowe</button></div>`;
   }
   // zakończenie treningu: odhaczone serie niedokończonych ćwiczeń zapisują się jako wynik
@@ -1237,7 +1240,7 @@
     let delta = null;
     if (cur && cur.lastDate) {
       const ref = E.addDays(cur.lastDate, -27);
-      const past = E.currentE1rm(S, ui.ex, ref);
+      const past = E.analyze(S, ui.ex, { before: ref }).current; // tylko z wyników, bez ręcznego e1RM
       if (past && !past.low) delta = cur.value / past.value - 1;
     }
     const sessions = a.sessions.slice().reverse();
@@ -1257,9 +1260,9 @@
       <td>${r.sets}</td><td>${Math.round(r.reps)}</td><td>${F(r.volume / 1000, 1)}</td><td>${r.top ? F(r.top) : "–"}</td></tr>`).join("");
     return `<div class="stack">
       <h2 class="h2">Postęp</h2>
-      <label class="field"><span>Ćwiczenie</span><select class="input" id="f-progress-ex" data-change="progressEx">${opts}</select></label>
+      <div class="ex-chips" role="group" aria-label="Ćwiczenie">${list.slice().sort((x, y) => (y.comp - x.comp) || (order.indexOf(x.family) - order.indexOf(y.family)) || (counts.get(y.id) - counts.get(x.id))).map((x) => `<button class="chip" data-act="progEx" data-v="${esc(x.id)}" aria-pressed="${x.id === ui.ex}">${esc(x.comp && FAMILY[x.family] ? FAMILY[x.family] : x.name)}</button>`).join("")}</div>
       <div class="card">
-        <div class="hero"><span class="label">Bieżący e1RM</span>
+        <div class="hero"><span class="label">Bieżący e1RM · ${esc(ex.name)} <button class="qmark" data-act="howSheet" aria-label="Jak aplikacja liczy e1RM">?</button></span>
           <span class="hero-num">${cur ? F(cur.value) : "–"}<small>kg</small></span>
           <span class="small muted">${cur ? (cur.low ? "Mało pewne: tylko serie z niskim RPE." : `Średnia z ${Math.min(set.sessions, cur.from.length)} ostatnich sesji · serie RPE ≥ ${F(set.minRpe)}, do ${set.maxReps} powt.`) : "Brak serii, z których da się policzyć e1RM."}</span>
         </div>
@@ -1271,7 +1274,7 @@
         <div class="chart-wrap" id="chart"></div>
         <div class="legend"><span><i style="background:var(--accent)"></i>e1RM sesji</span><span><i style="border:2px solid var(--muted);background:transparent"></i>niskie RPE lub pominięty (niewliczone)</span><span><i style="border:2px solid var(--bad);background:transparent"></i>podejrzany skok</span><span><i style="background:none;border-top:2px dashed var(--ink-2);border-radius:0;height:0;width:.875rem"></i>bieżący e1RM</span></div>
       </div>
-      ${progTiles()}${galleryCard()}
+      ${progTiles()}${weekMuscles()}${galleryCard()}
       ${(() => {
         const items = [];
         for (const b of S.blocks) b.weeks.forEach((w, wi) => w.days.forEach((d, di) => d.entries.forEach((e, ei) => {
@@ -1466,6 +1469,25 @@
     }
     return out;
   }
+  // „Serie na partię” w Postępie (porządki 01.12.2026): tydzień z najbliższym treningiem, jak „Ten tydzień” na Starcie
+  function weekMuscles() {
+    const nx = nextDay(), b = nx ? nx.b : block();
+    const w = b && b.weeks[nx ? nx.wi : Math.max(0, b.weeks.length - 1)];
+    return w ? musclesCard(w) : "";
+  }
+  function howHtml() {
+    const s = S.settings;
+    return `<ul>
+          <li><b>e1RM serii</b> = ciężar ÷ procent z tabeli RPE (Tuchscherer) dla liczby powtórzeń i RPE ostatniej serii.</li>
+          <li><b>Bieżący e1RM</b> = średnia najlepszych e1RM z ${s.sessions} ostatnich sesji, tylko z serii o RPE ≥ ${F(s.minRpe)} i do ${s.maxReps} powtórzeń. Gdy takich nie ma, aplikacja bierze serie z niższym RPE i oznacza wynik jako mało pewny.</li>
+          <li><b>Podejrzany skok</b>: sesja wyższa o ponad ${F(s.jump * 100)}% od bieżącego e1RM nie liczy się, dopóki jej nie potwierdzisz albo następna sesja nie pokaże podobnego poziomu.</li>
+          <li><b>Sugestia na RPE</b> = bieżący e1RM × procent z tabeli dla zadanych powtórzeń i RPE. Zakres pod sugestią to ciężar na RPE o 1 punkt niżej (gorszy dzień) i wyżej (dobry dzień). Dojście do ciężaru podpowiada serie rozgrzewkowe; ostatnia, na ok. 93%, pokazuje, jaki to dzień.</li>
+          <li><b>% e1RM</b> liczy się z bieżącego e1RM, <b>% TM</b> z Training maxu (TM), czyli bazy wpisanej przez Ciebie w ustawieniach treningu (a gdy jej brak, przy ćwiczeniu). TM to nie rekord ani e1RM: zwykle 85–90% rekordu, ustalasz go sam. Rekord to najcięższy single, przy dowolnym RPE. Wszystkie sugestie zaokrąglają się w dół do kroku obciążenia.</li>
+          <li>Sugestia zamraża się w chwili zapisu wyniku, więc późniejsze treningi nie zmieniają przeszłości.</li>
+          <li><b>Double progression</b>: gdy ostatnia seria dojdzie do górnej granicy powtórzeń przy RPE nie wyższym niż zadane, następny tydzień dostaje +krok kg. W przeciwnym razie ciężar zostaje.</li>
+          <li><b>Liniowa</b>: +krok kg, gdy zrobisz zadane powtórzenia przy RPE w normie.</li>
+        </ul>`;
+  }
   function musclesCard(w) {
     const ms = muscleSets(w);
     const keys = Object.keys(ms).filter((k) => ms[k].plan > 0).sort((a, b) => ms[b].plan - ms[a].plan || Object.keys(MUSCLE).indexOf(a) - Object.keys(MUSCLE).indexOf(b));
@@ -1526,7 +1548,7 @@
       <div class="card" style="display:grid;gap:12px"><div class="label">Wygląd na tym urządzeniu</div>
         <div class="field"><span>Rozmiar interfejsu</span><div class="seg seg-size" role="group" aria-label="Rozmiar interfejsu">${sizes}</div></div>
         <div class="field"><span>Styl</span><div class="look-grid">${skins}</div></div></div>`,
-      save: () => `      <div class="card" style="display:grid;gap:8px"><div class="label">Zapis</div>${syncBadge()}
+      save: () => `      <div class="card" style="display:grid;gap:8px"><div class="label">Zapis</div>
         <label class="check"><input type="checkbox" data-change="settingBool" data-key="perSet" ${s.perSet ? "checked" : ""}> Zapisuj każdą serię osobno (ćwiczenia z kilkoma seriami)</label>
         <p class="small muted" style="margin:0">Domyślnie zapisujesz tylko ostatnią serię — to wystarcza do e1RM i sugestii. Włącz, jeśli chcesz mieć w dzienniku każdą serię z ciężarem, powtórzeniami i RPE.</p>
         <p class="small muted" style="margin:0">${Store.mode === "cloud" ? "Dane są na Twoim koncie Claude, więc to samo zobaczysz na telefonie i na komputerze. Kopia na tym urządzeniu pozwala otworzyć aplikację od razu." : Acct.on() ? "Dane są na Twoim koncie i w tym telefonie. Aplikacja działa też bez internetu: zmiany wyśle, gdy wróci połączenie." : "Ta przeglądarka trzyma dane tylko u siebie. Zrób kopię zapasową albo zaloguj się, zanim wyczyścisz dane przeglądarki."}</p></div>
@@ -1561,17 +1583,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
         <p class="small muted" style="margin:0">${Store.mode === "cloud" ? "W tej wersji dane są na Twoim koncie Claude." : Acct.on() ? "Dane są w tym telefonie i na Twoim koncie (serwer Supabase w UE). Widzisz je tylko Ty." : "Bez logowania Twoje dane nie opuszczają tego urządzenia, dlatego rób kopie zapasowe albo załóż konto."} Aplikacja nie zastępuje trenera ani lekarza — ciężary to podpowiedzi, a decyzja na treningu należy do Ciebie.</p>
         <p class="small muted" style="margin:0">Wersja ${esc(APP_VERSION)}</p>
         ${FEEDBACK_URL ? `<div class="btn-row"><button class="btn primary" data-act="feedback">Zgłoś błąd albo pomysł</button></div>` : ""}</div>
-      <div class="card"><details><summary>Jak aplikacja liczy</summary>
-        <ul>
-          <li><b>e1RM serii</b> = ciężar ÷ procent z tabeli RPE (Tuchscherer) dla liczby powtórzeń i RPE ostatniej serii.</li>
-          <li><b>Bieżący e1RM</b> = średnia najlepszych e1RM z ${s.sessions} ostatnich sesji, tylko z serii o RPE ≥ ${F(s.minRpe)} i do ${s.maxReps} powtórzeń. Gdy takich nie ma, aplikacja bierze serie z niższym RPE i oznacza wynik jako mało pewny.</li>
-          <li><b>Podejrzany skok</b>: sesja wyższa o ponad ${F(s.jump * 100)}% od bieżącego e1RM nie liczy się, dopóki jej nie potwierdzisz albo następna sesja nie pokaże podobnego poziomu.</li>
-          <li><b>Sugestia na RPE</b> = bieżący e1RM × procent z tabeli dla zadanych powtórzeń i RPE. Zakres pod sugestią to ciężar na RPE o 1 punkt niżej (gorszy dzień) i wyżej (dobry dzień). Dojście do ciężaru podpowiada serie rozgrzewkowe; ostatnia, na ok. 93%, pokazuje, jaki to dzień.</li>
-          <li><b>% e1RM</b> liczy się z bieżącego e1RM, <b>% TM</b> z Training maxu (TM), czyli bazy wpisanej przez Ciebie w ustawieniach treningu (a gdy jej brak, przy ćwiczeniu). TM to nie rekord ani e1RM: zwykle 85–90% rekordu, ustalasz go sam. Rekord to najcięższy single, przy dowolnym RPE. Wszystkie sugestie zaokrąglają się w dół do kroku obciążenia.</li>
-          <li>Sugestia zamraża się w chwili zapisu wyniku, więc późniejsze treningi nie zmieniają przeszłości.</li>
-          <li><b>Double progression</b>: gdy ostatnia seria dojdzie do górnej granicy powtórzeń przy RPE nie wyższym niż zadane, następny tydzień dostaje +krok kg. W przeciwnym razie ciężar zostaje.</li>
-          <li><b>Liniowa</b>: +krok kg, gdy zrobisz zadane powtórzenia przy RPE w normie.</li>
-        </ul></details></div>`,
+      <div class="card"><details><summary>Jak aplikacja liczy</summary>${howHtml()}</details></div>`,
     };
     const SUB = { acct: "Konto i synchronizacja", view: "Widok i wygląd", save: "Zapis i obliczenia", data: "Kopia, eksport, import", about: "O aplikacji i zgłoszenia" };
     if (ui.sub && SUB[ui.sub]) return `<div class="stack prof-sub"><button class="back-link" data-act="profSub" data-v="">‹ Profil</button><h2 class="h2">${SUB[ui.sub]}</h2>${P[ui.sub]()}</div>`;
@@ -2138,7 +2150,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
   function sheetExercise(id) {
     const x = id ? S.exercises[id] : { id: "", name: "", family: "other", muscle: "other", max: null, bw: false, comp: false };
     openSheet(`
-      <div><h3>${id ? esc(x.name) : "Nowe ćwiczenie"}</h3>${id ? `<div class="sub">Bieżący e1RM: ${(() => { const c = E.analyze(S, id).current; return c ? F(c.value) + " kg" : "–"; })()}</div>` : ""}</div>
+      <div><h3>${id ? esc(x.name) : "Nowe ćwiczenie"}</h3>${id ? `<div class="sub">Bieżący e1RM: ${(() => { const c = E.currentE1rm(S, id); return c ? F(c.value) + " kg" + (c.manual ? " (wpisany ręcznie)" : "") : "–"; })()}</div>` : ""}</div>
       <label class="field"><span>Nazwa</span><input class="input" id="x-name" value="${esc(x.name)}"></label>
       <label class="field"><span>Partia mięśniowa</span><select class="input" id="x-mus">${Object.entries(MUSCLE).map(([k, v]) => `<option value="${k}" ${muscleKey(x) === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
       <div class="field"><span>Mięśnie asystujące (liczą się po pół serii)</span><div class="chips">${Object.entries(MUSCLE).filter(([k]) => k !== "other").map(([k, v]) => `<label class="mchip"><input type="checkbox" class="x-sec" value="${k}" ${(x.sec || []).includes(k) ? "checked" : ""}><span>${esc(v)}</span></label>`).join("")}</div></div>
@@ -2479,7 +2491,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
   function sheetWeekMenu() {
     const b = block(); if (!b) return;
     openSheet(`<div><h3>Tydzień ${ui.wi + 1}</h3><div class="sub">${esc(b.name)}</div></div>
-      <div class="btn-row"><button class="btn" data-act="addDay">+ Dodaj dzień</button><button class="btn" data-act="shareWeek">Obraz tygodnia</button></div>
+      <div class="btn-row"><button class="btn" data-act="addDay">+ Dodaj dzień</button><button class="btn" data-act="shareWeek">Udostępnij tydzień</button></div>
       ${b.weeks.length > 1 ? `<div class="banner bad"><div>Usunięcie tygodnia kasuje jego plan i wyniki.</div><div class="btn-row"><button class="btn danger" data-act="deleteWeek">Usuń tydzień ${ui.wi + 1}</button></div></div>` : ""}`);
   }
   function sheetDayMenu(ref) {
@@ -2488,7 +2500,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       <div class="row2"><label class="field"><span>Nazwa</span><input class="input" id="dm-name" value="${esc(c.d.name)}"></label>
       <label class="field"><span>Data</span><input class="input" id="dm-date" type="date" value="${esc(c.d.date || "")}"></label></div>
       <label class="check"><input type="checkbox" id="dm-all" checked> Zmień nazwę tego dnia we wszystkich tygodniach bloku</label>
-      <div class="btn-row"><button class="btn primary" data-act="saveDay" ${refAttr(c.b, c.wi, c.di)}>Zapisz</button><button class="btn" data-act="shareDay" ${refAttr(c.b, c.wi, c.di)}>Obraz dnia</button></div>
+      <div class="btn-row"><button class="btn primary" data-act="saveDay" ${refAttr(c.b, c.wi, c.di)}>Zapisz</button><button class="btn" data-act="shareDay" ${refAttr(c.b, c.wi, c.di)}>Udostępnij dzień</button></div>
       <div class="banner bad"><div>Usunięcie dnia kasuje jego ćwiczenia i wyniki w tym tygodniu.</div><div class="btn-row"><button class="btn danger" data-act="deleteDay" ${refAttr(c.b, c.wi, c.di)}>Usuń dzień</button></div></div>`);
   }
 
@@ -3332,6 +3344,8 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       const nn = $("#e-newname"); if (nn && name) nn.value = name.charAt(0).toUpperCase() + name.slice(1);
       if (q) q.value = ""; const box = $("#e-sugg"); if (box) box.innerHTML = "";
     },
+    progEx(el) { ui.ex = el.dataset.v; ui.allSess = false; render(); },
+    howSheet() { openSheet(`<div><h3>Jak aplikacja liczy</h3><div class="sub">e1RM, sugestie ciężaru i progresje.</div></div><div class="how">${howHtml()}</div>`); },
     restPill() {
       const left = restLeft();
       if (left != null && left <= 0) { WK.rest = null; wkSave(); restArm(); render(); return; }
