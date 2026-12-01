@@ -797,7 +797,9 @@
   const vidLabel = (v) => `${esc(exName(v.exId))} · seria ${v.setNo}${v.kg != null ? ` · ${F(v.kg, 2)} kg` : ""}${v.reps != null ? ` × ${v.reps}` : ""} · ${fmtDur(v.dur || 0)}`;
 
   const cam = { stream: null, rec: null, chunks: [], t0: 0, facing: "environment", err: "", ei: null, starting: false };
-  const camAudio = () => S.settings.camAudio === true;
+  // dźwięk zawsze (decyzja Pawła 01.12.2026), ale bez obróbki „jak w rozmowie” (wycinanie echa, szumów, wyrównywanie głośności):
+  // to ona przełącza telefon w tryb rozmowy i zatrzymuje muzykę. Bez zgody na mikrofon: nagranie bez dźwięku.
+  const MIC = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   function camStop() {
     if (cam.rec && cam.rec.state !== "inactive") { try { cam.rec.stop(); } catch { } }
     if (cam.stream) { cam.stream.getTracks().forEach((t) => t.stop()); cam.stream = null; }
@@ -809,7 +811,9 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cam.err = "Ten widok nie ma dostępu do kamery. Kamera działa w aplikacji na telefonie i na stronie Storklift."; render(true); return; }
     cam.starting = true;
     try {
-      cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: cam.facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: camAudio() });
+      const video = { facingMode: cam.facing, width: { ideal: 1280 }, height: { ideal: 720 } };
+      try { cam.stream = await navigator.mediaDevices.getUserMedia({ video, audio: MIC }); cam.mute = false; }
+      catch (err) { if (err && err.name === "NotAllowedError" || err && err.name === "NotFoundError") { cam.stream = await navigator.mediaDevices.getUserMedia({ video, audio: false }); cam.mute = true; } else throw err; }
       if (!WK || WK.view !== "cam") { camStop(); return; }
       const el = document.getElementById("cam-v"); if (el) el.srcObject = cam.stream;
     } catch (err) {
@@ -837,9 +841,9 @@
         <div class="cam-ctl">
           <button class="btn" data-act="camFlip" ${recOn || cam.err ? "disabled" : ""} aria-label="Zmień kamerę">⟲ Kamera</button>
           <button class="cam-shot${recOn ? " on" : ""}" data-act="camRec" ${cam.err ? "disabled" : ""} aria-label="${recOn ? "Zatrzymaj nagrywanie" : "Nagrywaj"}"><i></i></button>
-          <button class="btn" data-act="camSound" ${recOn ? "disabled" : ""} aria-pressed="${camAudio()}">${camAudio() ? "Dźwięk: wł." : "Dźwięk: wył."}</button>
+          <span></span>
         </div>
-        <p class="small muted" style="margin:0">Nagranie zapisze się przy wybranym ćwiczeniu (seria, ciężar, data) tylko w tym telefonie. ${camAudio() ? "Z dźwiękiem muzyka w słuchawkach może się zatrzymać." : "Bez dźwięku muzyka gra dalej."}</p>
+        <p class="small muted" style="margin:0">Nagranie zapisze się przy wybranym ćwiczeniu (seria, ciężar, data) tylko w tym telefonie.${cam.mute ? " Bez dźwięku: brak zgody na mikrofon (Ustawienia telefonu → Aplikacje → Storklift → Uprawnienia)." : ""}</p>
       </div>${list}`;
   }
   function camSetInfo(c, e) {
@@ -3098,7 +3102,6 @@
       camStartRec();
     },
     camFlip() { cam.facing = cam.facing === "environment" ? "user" : "environment"; camStop(); cam.err = ""; render(true); },
-    camSound() { S.settings.camAudio = !camAudio(); Store.touchMeta(); camStop(); cam.err = ""; render(true); },
     vidPlay(el) { sheetVideo(el.dataset.v); },
     vidShare() { if (vidShareFile) navigator.share({ files: [vidShareFile], title: "Storklift" }).catch(() => { }); },
     async vidDel(el) {
