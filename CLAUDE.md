@@ -3,13 +3,15 @@
 Właściciel: Paweł (nie programista, pisze po polsku). Odpowiadaj po polsku, prosto, bez żargonu.
 
 ## Jak pracować
-- Edytuj tylko `src/`, `assets/`, `tools/`, `test/`. Pliki w katalogu głównym generuje `python3 tools/build.py`.
+- Edytuj tylko `src/`, `assets/`, `tools/`, `test/`, `native/` (aplikacja na Androida) i `.github/`. Pliki w katalogu głównym generuje `python3 tools/build.py`.
 - Po każdej zmianie: `node test/engine.test.js`, `python3 tools/build.py`, sprawdzenie w przeglądarce (Playwright, ekran 390×844), commit, push na `main` (GitHub Pages publikuje sam).
 - Po każdej zmianie także wersja w Claude (prośba Pawła 30.11.2026): przeczytaj artefakt https://claude.ai/artifact/JX6tnU8q1mSRGh362wBitC (Artifact, akcja read), opublikuj `dist/dziennik-silowy.html` z tym `url` i pokaż go Pawłowi (akcja open), żeby mógł wejść w aplikację i zostawiać komentarze.
 - Na początku pracy przeczytaj komentarze Pawła w tym artefakcie (ArtifactComments, akcja read). Zrobione poprawki: krótka odpowiedź w wątku i oznaczenie jako rozwiązane (tylko wątki wysłane do Claude); pozostałe opisz Pawłowi w odpowiedzi.
 - Repozytorium jest publiczne: nigdy nie commituj danych treningowych użytkownika (kopie JSON trzymaj poza repo).
 - Aplikacja to jeden plik HTML bez bibliotek zewnętrznych (vanilla JS), musi działać offline.
 - Artefakt w Claude (dane w bazie artefaktu) i wersja na GitHub Pages (dane w localStorage) to ten sam kod; `Store.mode` rozróżnia „cloud” i lokalny.
+
+- Aplikacja na Androida (decyzja Pawła 01.12.2026, droga „ten sam kod w natywnej skorupie”): Capacitor 7 w `native/` (package.json, capacitor.config.json, prepare.mjs kopiuje index.html do www, patch-android.mjs: uprawnienia, wersja, podpis, ikona powiadomień; assets/ = ikony i ekran startowy). Projekt Androida nie jest w repozytorium: powstaje przy każdej budowie w GitHub Actions (.github/workflows/android.yml, po zmianie index.html/native/). Wynik: Releases, stały link https://github.com/zielinov/Storklift/releases/latest/download/storklift.apk. Podpis: sekrety repozytorium ANDROID_KEYSTORE (base64) i ANDROID_KEYSTORE_PASSWORD, alias „storklift”; bez nich wersja testowa (debug). Klucz nigdy w repozytorium. appId „app.storklift” (przed Sklepem Play potwierdzić z Pawłem: po publikacji nie do zmiany). W aplikacji: window.Capacitor (NATIVE), bez service workera; minutnik planuje powiadomienie systemowe (LocalNotifications, id 7001) na koniec przerwy, zgoda na powiadomienia przy „Zacznij trening”, przycisk zgody na dokładny czas (Alarmy i przypomnienia). Dane w aplikacji są osobno od przeglądarki: przenosi je konto albo kopia. API GitHub Actions (sekrety, przebiegi) jest dla Claude zablokowane: wynik budowy sprawdzaj przez check-runs i releases. Bezpieczeństwo (01.12.2026): 2FA Pawła na GitHub/Supabase/Google; kontrola Supabase: RLS na user_state (4 reguły „tylko własne”), jedyna uwaga to ochrona przed wyciekłymi hasłami (nie dotyczy, logowanie bez hasła). Przed Sklepem Play: polityka prywatności, formularz bezpieczeństwa danych, usuwanie konta w aplikacji i przez stronę.
 
 ## Model danych (skrót)
 state = {settings, exercises{id:{name,family,muscle,sec[],comp,max,bw,e1rmManual{value,date,after}}}, plans[{id,name,bases{exId:TM}}], blocks[{id,planId,name,start,weeks[{days[{id,name,date,entries[]}]}]}]}
