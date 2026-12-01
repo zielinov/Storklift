@@ -611,6 +611,7 @@
     $$(".tab[data-tab]").forEach((t) => t.setAttribute("aria-current", t.dataset.tab === (ui.tab === "exercises" ? "train" : ui.tab) ? "page" : "false"));
     $$(".tab[data-v]").forEach((t) => t.setAttribute("aria-current", wc && t.dataset.v === WK.view ? "page" : "false"));
     if (ui.tab === "progress") drawChart();
+    if (wc && WK.view === "cam") camAttach(); else if (cam.stream) camStop();
     if (!skipSheet && sheetOpen() && currentSheet && currentSheet.refresh) currentSheet.refresh();
     const bk = block();
     if (bk && ui.planId) ui.pos[ui.planId] = { b: bk.id, w: ui.wi };
@@ -754,12 +755,144 @@
         <span class="wk-name">${esc(c.d.name)}</span></div><span class="wk-sets"><b class="num">${ds.done}</b>/${ds.plan} serii</span>${restPill()}</div>
       <div class="wk-bar" role="progressbar" aria-label="Postęp serii" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div></div>`;
     let body;
-    if (WK.view === "cam") body = `<div class="card wk-soon"><div class="wk-cam"><span>podgląd kamery</span></div>
-        <p class="small muted" style="margin:0">Wkrótce: nagrywanie serii prosto z treningu. Nagranie zapisze się przy serii (ćwiczenie, ciężar, data). Najpierw sprawdzimy na telefonie, czy muzyka gra dalej w czasie nagrywania.</p></div>`;
+    if (WK.view === "cam") body = viewCam(c);
     else if (WK.view === "timer") body = viewTimer();
     else body = viewDay(c.b, c.wi, c.d, c.di);
     return top + `<div class="stack">${body}</div>`;
   }
+
+  // ---- kamera (krok 4): nagranie serii w trakcie treningu. Nagrania tylko w tym urządzeniu (IndexedDB „storklift-video”),
+  // nie trafiają na konto. Opis (meta) w pamięci aplikacji, film (blob) osobno, wczytywany dopiero przy odtwarzaniu.
+  const VDB = {
+    p: null,
+    open() {
+      if (!this.p) this.p = new Promise((res, rej) => {
+        try {
+          const r = indexedDB.open("storklift-video", 1);
+          r.onupgradeneeded = () => { const d = r.result; d.createObjectStore("meta", { keyPath: "id" }); d.createObjectStore("blob"); };
+          r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+        } catch (err) { rej(err); }
+      });
+      return this.p;
+    },
+    async tx(stores, mode, fn) {
+      const db = await this.open();
+      return new Promise((res, rej) => { const t = db.transaction(stores, mode); const out = fn(t); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+    },
+  };
+  let vids = []; // opisy nagrań: {id, entryId, exId, b, d, date, setNo, kg, reps, dur, mime, size, at}
+  function vidLoad() {
+    VDB.tx(["meta"], "readonly", (t) => t.objectStore("meta").getAll()).then((list) => { vids = (list || []).sort((a, b) => a.at - b.at); render(true); }).catch(() => { });
+  }
+  const vidsOf = (entryId) => vids.filter((v) => v.entryId === entryId);
+  async function vidAdd(meta, blob) {
+    await VDB.tx(["meta", "blob"], "readwrite", (t) => { t.objectStore("meta").put(meta); t.objectStore("blob").put(blob, meta.id); });
+    vids.push(meta);
+  }
+  async function vidDel(id) {
+    await VDB.tx(["meta", "blob"], "readwrite", (t) => { t.objectStore("meta").delete(id); t.objectStore("blob").delete(id); });
+    vids = vids.filter((v) => v.id !== id);
+  }
+  const vidBlob = (id) => VDB.tx(["blob"], "readonly", (t) => t.objectStore("blob").get(id));
+  const vidLabel = (v) => `${esc(exName(v.exId))} · seria ${v.setNo}${v.kg != null ? ` · ${F(v.kg, 2)} kg` : ""}${v.reps != null ? ` × ${v.reps}` : ""} · ${fmtDur(v.dur || 0)}`;
+
+  const cam = { stream: null, rec: null, chunks: [], t0: 0, facing: "environment", err: "", ei: null, starting: false };
+  const camAudio = () => S.settings.camAudio === true;
+  function camStop() {
+    if (cam.rec && cam.rec.state !== "inactive") { try { cam.rec.stop(); } catch { } }
+    if (cam.stream) { cam.stream.getTracks().forEach((t) => t.stop()); cam.stream = null; }
+  }
+  async function camAttach() {
+    const v = document.getElementById("cam-v"); if (!v) return;
+    if (cam.stream) { if (v.srcObject !== cam.stream) v.srcObject = cam.stream; return; }
+    if (cam.starting || cam.err) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cam.err = "Ten widok nie ma dostępu do kamery. Kamera działa w aplikacji na telefonie i na stronie Storklift."; render(true); return; }
+    cam.starting = true;
+    try {
+      cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: cam.facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: camAudio() });
+      if (!WK || WK.view !== "cam") { camStop(); return; }
+      const el = document.getElementById("cam-v"); if (el) el.srcObject = cam.stream;
+    } catch (err) {
+      cam.err = err && err.name === "NotAllowedError" ? "Brak zgody na kamerę. Zezwól na nią w ustawieniach telefonu (Aplikacje → Storklift → Uprawnienia) i wróć tutaj."
+        : "Nie udało się włączyć kamery" + (err && err.name ? ` (${err.name})` : "") + ".";
+      render(true);
+    } finally { cam.starting = false; }
+  }
+  function camEntry(c) {
+    const list = c.d.entries;
+    if (cam.ei != null && list[cam.ei]) return { e: list[cam.ei], ei: cam.ei };
+    const e = restCurrent(); const ei = e ? list.indexOf(e) : -1;
+    return ei >= 0 ? { e, ei } : null;
+  }
+  function viewCam(c) {
+    const recOn = cam.rec && cam.rec.state === "recording";
+    const cur = camEntry(c);
+    const opts = c.d.entries.map((e, i) => `<option value="${i}" ${cur && cur.ei === i ? "selected" : ""}>${esc(exName(e.exId))} · ${esc(rxText(e).replace(/<[^>]+>/g, ""))}</option>`).join("");
+    const mine = vids.filter((v) => v.d === c.d.id);
+    const list = mine.length ? `<div class="card cam-list"><div class="label">Nagrania z tego treningu</div>${mine.map((v) => `<button class="list-row" data-act="vidPlay" data-v="${esc(v.id)}"><span class="t">${vidLabel(v)}</span><span class="s">▶</span></button>`).join("")}</div>` : "";
+    return `<div class="card cam">
+        <div class="cam-view">${cam.err ? `<div class="cam-err">${esc(cam.err)}</div>` : `<video id="cam-v" autoplay muted playsinline></video>`}
+          ${recOn ? `<div class="cam-rec">● <span class="num" id="cam-time">${fmtDur(Date.now() - cam.t0)}</span></div>` : ""}</div>
+        <label class="field"><span>Nagrywasz</span><select class="input" id="cam-ex" data-change="camEx" ${recOn ? "disabled" : ""}>${opts}</select></label>
+        <div class="cam-ctl">
+          <button class="btn" data-act="camFlip" ${recOn || cam.err ? "disabled" : ""} aria-label="Zmień kamerę">⟲ Kamera</button>
+          <button class="cam-shot${recOn ? " on" : ""}" data-act="camRec" ${cam.err ? "disabled" : ""} aria-label="${recOn ? "Zatrzymaj nagrywanie" : "Nagrywaj"}"><i></i></button>
+          <button class="btn" data-act="camSound" ${recOn ? "disabled" : ""} aria-pressed="${camAudio()}">${camAudio() ? "Dźwięk: wł." : "Dźwięk: wył."}</button>
+        </div>
+        <p class="small muted" style="margin:0">Nagranie zapisze się przy wybranym ćwiczeniu (seria, ciężar, data) tylko w tym telefonie. ${camAudio() ? "Z dźwiękiem muzyka w słuchawkach może się zatrzymać." : "Bez dźwięku muzyka gra dalej."}</p>
+      </div>${list}`;
+  }
+  function camSetInfo(c, e) {
+    const wipN = e.wip && Array.isArray(e.wip.sets) ? e.wip.sets.length : 0;
+    const setNo = e.log ? (Array.isArray(e.log.sets) && e.log.sets.length ? e.log.sets.length : planSets(e)) : wipN + 1;
+    let kg = e.log ? e.log.kg : wipN ? e.wip.sets[wipN - 1].kg : null;
+    if (kg == null) { const s = E.suggest(S, { b: c.b, wi: c.wi, d: c.d, di: c.di, e }); if (s && s.kg != null) kg = s.kg; }
+    const reps = e.log ? e.log.reps : wipN ? e.wip.sets[wipN - 1].reps : null;
+    return { setNo, kg: kg != null ? kg : null, reps: reps != null ? reps : null };
+  }
+  function camStartRec() {
+    const c = wkCtx(); if (!c || !cam.stream) return;
+    const cur = camEntry(c); if (!cur) { toast("Wybierz ćwiczenie."); return; }
+    const types = ["video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+    const mime = (window.MediaRecorder && types.find((t) => MediaRecorder.isTypeSupported(t))) || "";
+    let rec;
+    try { rec = new MediaRecorder(cam.stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 2500000 }); } catch { toast("Ten telefon nie potrafi nagrywać w aplikacji."); return; }
+    const info = camSetInfo(c, cur.e), target = { e: cur.e, b: c.b.id, d: c.d.id, date: c.d.date || today() };
+    cam.chunks = []; cam.rec = rec; cam.t0 = Date.now();
+    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) cam.chunks.push(ev.data); };
+    rec.onstop = async () => {
+      const dur = Date.now() - cam.t0, type = (rec.mimeType || mime || "video/webm").split(";")[0];
+      const blob = new Blob(cam.chunks, { type }); cam.chunks = []; cam.rec = null;
+      if (wakeLock) { try { wakeLock.release(); } catch { } wakeLock = null; }
+      if (!blob.size) { toast("Nagranie jest puste."); render(true); return; }
+      const meta = { id: "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), entryId: target.e.id, exId: target.e.exId, b: target.b, d: target.d, date: target.date, ...info, dur, mime: type, size: blob.size, at: Date.now() };
+      try { await vidAdd(meta, blob); toast(`Nagranie zapisane: ${exName(meta.exId)}, seria ${meta.setNo}.`); }
+      catch { toast("Nie udało się zapisać nagrania (brak miejsca?)."); }
+      render(true);
+    };
+    rec.start(1000);
+    try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then((w) => { wakeLock = w; }).catch(() => { }); } catch { }
+    render(true);
+  }
+  let wakeLock = null;
+  setInterval(() => { const t = document.getElementById("cam-time"); if (t && cam.rec) t.textContent = fmtDur(Date.now() - cam.t0); }, 500);
+  // wyjście z aplikacji w trakcie nagrywania: kończymy i zapisujemy nagranie
+  document.addEventListener("visibilitychange", () => { if (document.hidden && cam.rec && cam.rec.state === "recording") { try { cam.rec.stop(); } catch { } } });
+  async function sheetVideo(id) {
+    const v = vids.find((x) => x.id === id); if (!v) return;
+    let blob; try { blob = await vidBlob(id); } catch { }
+    if (!blob) { toast("Nie znalazłem tego nagrania w telefonie."); return; }
+    const url = URL.createObjectURL(blob);
+    const file = (() => { try { return new File([blob], `storklift-${v.date}-${exName(v.exId).replace(/\W+/g, "-")}-seria${v.setNo}.${v.mime.includes("mp4") ? "mp4" : "webm"}`, { type: v.mime }); } catch { return null; } })();
+    const canShare = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+    openSheet(`<div><h3>${esc(exName(v.exId))}</h3><div class="sub">${esc(fmtDate(v.date))} · seria ${v.setNo}${v.kg != null ? ` · ${F(v.kg, 2)} kg` : ""}${v.reps != null ? ` × ${v.reps}` : ""} · ${fmtDur(v.dur || 0)}</div></div>
+      <video class="vid-play" src="${url}" controls playsinline autoplay></video>
+      <div class="btn-row">${canShare ? `<button class="btn" data-act="vidShare" data-v="${esc(id)}">Udostępnij</button>` : ""}<button class="btn danger" data-act="vidDel" data-v="${esc(id)}">Usuń nagranie</button></div>`, {
+      mount() { vidShareFile = file; },
+    });
+    vidUrl = url;
+  }
+  let vidUrl = null, vidShareFile = null;
   function wkSummary(c) {
     let sets = 0, vol = 0;
     for (const e of c.d.entries) {
@@ -1005,6 +1138,8 @@
           : `<div class="res"><span class="res-kg none">dobierz ciężar</span></div>`;
       }
     }
+    const nv = vidsOf(e.id).length;
+    if (nv) right = right.replace(/<\/div>$/, `<span class="pill info">▶ ${nv === 1 ? "nagranie" : nv + " nagrania"}</span></div>`);
     const note = e.log && e.log.note ? `<div class="note-line">„${esc(e.log.note)}”</div>` : e.note ? `<div class="note-line">${esc(e.note)}</div>` : "";
     return `<button class="entry" data-act="log" ${refAttr(b, wi, di, ei)}>
       <div class="rx"><div class="rx-main">${rxText(e)}</div><div class="rx-sub">${rxSub(e)}</div></div>${right}</button>${note}`;
@@ -1372,6 +1507,7 @@
     sh.addEventListener("touchcancel", end);
   }
   function closeSheet(silent) {
+    if (vidUrl) { try { URL.revokeObjectURL(vidUrl); } catch { } vidUrl = null; vidShareFile = null; }
     const el = $(".sheet-back");
     if (el) el.remove();
     currentSheet = null;
@@ -1484,6 +1620,7 @@
           <button data-act="repsStep" data-v="1" aria-label="Więcej">+</button></div></div>
       <div class="field"><span>RPE ostatniej serii${needRpe(e) ? "" : ' <span class="muted small">(nieobowiązkowe)</span>'}${tgtRpe ? ` · plan ${F(tgtRpe.min)}${tgtRpe.max !== tgtRpe.min ? "–" + F(tgtRpe.max) : ""}` : ""}</span>
         <div class="chips" id="f-rpe">${rpes.map((v) => `<button data-act="rpeChip" data-v="${v}" aria-pressed="${rpe0 === v}" class="${tgtRpe && v >= tgtRpe.min && v <= tgtRpe.max ? "hint" : ""}">${F(v)}</button>`).join("")}</div></div>`}
+      ${vidsOf(e.id).length ? `<div class="field"><span>Nagrania</span>${vidsOf(e.id).map((v) => `<button class="btn vid-btn" data-act="vidPlay" data-v="${esc(v.id)}">▶ seria ${v.setNo}${v.kg != null ? ` · ${F(v.kg, 2)} kg` : ""} · ${fmtDur(v.dur || 0)}</button>`).join("")}</div>` : ""}
       <label class="field"><span>Notatka</span><textarea class="input" id="f-note" rows="2" placeholder="Jak poszło?">${esc(e.log && e.log.note || "")}</textarea></label>
       ${(S.exercises[e.exId] || {}).bw ? "" : `<label class="check"><input type="checkbox" id="f-skip" ${e.skip ? "checked" : ""}> Nie licz tego wyniku do e1RM (np. słaby dzień, choroba, ból)</label>`}
       <div class="btn-row"><button class="btn primary" data-act="saveLog" ${refAttr(b, wi, di, ref.e)}>Zapisz wynik</button></div>
@@ -2945,7 +3082,7 @@
       wkStart(nx.b, nx.wi, nx.di);
     },
     wkGo(el) { const c = ctxOf(refFrom(el)); if (c.b && c.d) wkStart(c.b, c.wi, c.di); },
-    wkView(el) { if (!WK) return; WK.view = el.dataset.v; wkSave(); closeSheet(true); render(); window.scrollTo(0, 0); },
+    wkView(el) { if (!WK) return; if (el.dataset.v === "cam") cam.err = ""; WK.view = el.dataset.v; wkSave(); closeSheet(true); render(); window.scrollTo(0, 0); },
     wkFinish() { wkAskFinish(); },
     // „Przerwa” (zegar) / „Zacznij przerwę”: czas według ćwiczenia, które teraz robisz; „Od nowa”: ta sama przerwa jeszcze raz
     restGo(el) { restStart(el && el.dataset.again && WK && WK.rest ? null : restCurrent()); restBeepPrime(); render(); },
@@ -2955,6 +3092,20 @@
       WK.rest.end = d > 0 ? Math.max(now, WK.rest.end) + d * 1000 : Math.max(now, WK.rest.end + d * 1000); WK.rest.dur = Math.max(15, WK.rest.dur + d);
       WK.rest.done = WK.rest.done && WK.rest.end <= now;
       wkSave(); restArm(); render();
+    },
+    camRec() {
+      if (cam.rec && cam.rec.state === "recording") { try { cam.rec.stop(); } catch { } return; }
+      camStartRec();
+    },
+    camFlip() { cam.facing = cam.facing === "environment" ? "user" : "environment"; camStop(); cam.err = ""; render(true); },
+    camSound() { S.settings.camAudio = !camAudio(); Store.touchMeta(); camStop(); cam.err = ""; render(true); },
+    vidPlay(el) { sheetVideo(el.dataset.v); },
+    vidShare() { if (vidShareFile) navigator.share({ files: [vidShareFile], title: "Storklift" }).catch(() => { }); },
+    async vidDel(el) {
+      const id = el.dataset.v;
+      if (el.dataset.sure !== "1") { el.dataset.sure = "1"; el.textContent = "Na pewno usunąć?"; return; }
+      try { await vidDel(id); toast("Usunięto nagranie."); } catch { toast("Nie udało się usunąć nagrania."); }
+      closeSheet();
     },
     restPill() {
       const left = restLeft();
@@ -3269,6 +3420,7 @@
     confirmImport() { confirmImport(); },
   };
   const changes = {
+    camEx(el) { cam.ei = Number(el.value); },
     settingBool(el) { actions.settingBool(el); },
     shareNotes(el) { if (!shareCtx) return; shareCtx.withNotes = !!el.checked; drawShareSheet(true); },
     progressEx(el) { ui.ex = el.value; ui.allSess = false; render(); },
@@ -3413,6 +3565,7 @@
   try { const u = JSON.parse(localStorage.getItem("trening-ui") || "{}"); if (u.ex) ui.ex = u.ex; if (u.planId) ui.planId = u.planId; if (u.pos && typeof u.pos === "object") ui.pos = u.pos; if (u.exGroup) ui.exGroup = u.exGroup; } catch { }
   render();
   lnRefresh();
+  vidLoad();
   restArm();
   // po powrocie do aplikacji: dokończ przerwę, która minęła w tle, i odśwież czas
   document.addEventListener("visibilitychange", () => { if (!document.hidden) lnRefresh(); if (!document.hidden && WK && WK.rest) { if (!WK.rest.done && Date.now() >= WK.rest.end) { WK.rest.done = true; wkSave(); render(); } restTick(); restArm(); } });

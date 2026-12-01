@@ -10,10 +10,11 @@ const app = join(here, "android", "app");
 // 1. Uprawnienia: powiadomienia (Android 13+), dokładny czas powiadomienia o końcu przerwy, wibracja
 const manifestPath = join(app, "src", "main", "AndroidManifest.xml");
 let manifest = readFileSync(manifestPath, "utf8");
-const perms = ["android.permission.POST_NOTIFICATIONS", "android.permission.SCHEDULE_EXACT_ALARM", "android.permission.VIBRATE"];
+const perms = ["android.permission.POST_NOTIFICATIONS", "android.permission.SCHEDULE_EXACT_ALARM", "android.permission.VIBRATE", "android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"];
 for (const p of perms) {
   if (!manifest.includes(`"${p}"`)) manifest = manifest.replace("<application", `<uses-permission android:name="${p}" />\n    <application`);
 }
+if (!manifest.includes("android.hardware.camera")) manifest = manifest.replace("<application", `<uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application`);
 writeFileSync(manifestPath, manifest);
 
 // 2. Wersja: kod = numer budowy na GitHubie, nazwa = wersja aplikacji z index.html (APP_VERSION)
