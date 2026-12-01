@@ -11,8 +11,7 @@
     var skin = (JSON.parse(localStorage.getItem("trening-look") || "{}").skin) || "brand";
     var dark = matchMedia("(prefers-color-scheme: dark)").matches;
     if (skin === "pomost") f = "manifest-pomost.webmanifest";
-    else if (skin !== "calm") f = dark ? "manifest-brand-dark.webmanifest" : "manifest-brand.webmanifest";
-    else if (dark) f = "manifest-dark.webmanifest";
+    else f = dark ? "manifest-brand-dark.webmanifest" : "manifest-brand.webmanifest";
   } catch (e) {}
   var l = document.createElement("link"); l.rel = "manifest"; l.href = f; document.head.appendChild(l);
 })();

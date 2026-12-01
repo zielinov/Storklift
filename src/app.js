@@ -51,7 +51,6 @@
   // Wygląd: rozmiar i styl zapisujemy na tym urządzeniu (telefon i komputer mogą mieć inne).
   const SKINS = {
     brand: { name: "Storklift", desc: "Biało-czerwony jak logo. Jasny lub ciemny jak telefon.", sw: ["#f4f5f7", "#e63946", "#121316", "#ffffff"], fonts: "family=Inter:wght@400;500;600;700;800" },
-    calm: { name: "Spokojny", desc: "Jasny lub ciemny jak system, miękkie karty.", sw: ["#eef1f5", "#1d4ed8", "#3d64c9", "#2f8a68"] },
     pomost: { name: "Pomost", desc: "Czerń pomostu, ostre krawędzie, kolory talerzy.", sw: ["#0a0a0b", "#ffd31a", "#e8352d", "#2563ff"], fonts: "family=Big+Shoulders+Display:wght@600;700;800&family=Archivo:wght@400;500;600;700" },
   };
   const SIZES = [{ v: 0.875, name: "Mały" }, { v: 1, name: "Standard" }, { v: 1.15, name: "Duży" }, { v: 1.3, name: "Bardzo duży" }];
@@ -609,7 +608,7 @@
     else if (ui.tab === "exercises") html = viewExercises();
     else html = viewMore();
     app.innerHTML = html;
-    $$(".tab[data-tab]").forEach((t) => t.setAttribute("aria-current", t.dataset.tab === (ui.tab === "exercises" ? "train" : ui.tab) ? "page" : "false"));
+    $$(".tab[data-tab]").forEach((t) => t.setAttribute("aria-current", t.dataset.tab === (ui.tab === "exercises" ? "more" : ui.tab) ? "page" : "false"));
     $$(".tab[data-v]").forEach((t) => t.setAttribute("aria-current", wc && t.dataset.v === WK.view ? "page" : "false"));
     if (ui.tab === "progress") drawChart();
     if (wc && WK.view === "cam") camAttach(); else if (cam.stream) camStop();
@@ -670,7 +669,7 @@
     const days = w ? w.days.map((d, di) => (openDays.has(d.id) ? viewDay(b, ui.wi, d, di, true) : viewDayRow(b, ui.wi, d, di, nx))).join("") : "";
     const empty = !w || !w.days.length ? `<div class="card empty"><div class="big">Pusty tydzień</div><button class="btn primary" data-act="addDay">Dodaj dzień</button></div>` : "";
     return top + `<div class="stack">${days}${empty}${w ? musclesCard(w) : ""}
-      <div class="links-row"><button class="btn" data-act="tab" data-tab="exercises">Ćwiczenia</button><button class="btn" data-act="plans">Moje treningi</button><button class="btn" data-act="startPlan">+ Gotowy plan</button></div></div>`;
+      <div class="links-row"><button class="btn" data-act="plans">Moje treningi</button><button class="btn" data-act="startPlan">+ Gotowy plan</button></div></div>`;
   }
 
   // ---- Start: najbliższy trening, ten tydzień, Gniazdo (na razie zapowiedź)
@@ -710,6 +709,25 @@
     const label = one ? (one.comp && FAMILY[one.family] ? FAMILY[one.family].toLowerCase() : exName(use[0].id)) : comp.length ? `${use.length} ${plural(use.length, "bój", "boje", "bojów")}` : `${use.length} ${plural(use.length, "ćwiczenie", "ćwiczenia", "ćwiczeń")}`;
     return { sum, label };
   }
+
+  // ---- smaczki marki: bocian, który opuścił dzień nóg („Don't be a stork. Never skip leg day.”)
+  const isLegs = (exId) => { const x = S.exercises[exId] || {}; return x.family === "squat" || x.family === "deadlift" || ["quads", "hamstrings", "glutes"].includes(x.muscle); };
+  function lastLegDay() {
+    let last = null, any = false;
+    for (const b of S.blocks) for (const w of b.weeks) for (const d of w.days) for (const e of d.entries) {
+      if (!e.log) continue; any = true;
+      if (isLegs(e.exId)) { const dt = e.log.at || d.date || ""; if (dt && (!last || dt > last)) last = dt; }
+    }
+    return { any, last };
+  }
+  function legNudge() {
+    const { any, last } = lastLegDay();
+    if (!any) return "";
+    const days = last ? daysDiff(last, today()) : null;
+    if (days != null && days < 8) return "";
+    return `<div class="card stork-card"><img src="${MASCOT}" alt="">
+      <div><b>Don't be a stork.</b><span>${days == null ? "Nie widzę jeszcze żadnego dnia nóg w Twoich wynikach." : `Ostatni dzień nóg: ${days} ${plural(days, "dzień", "dni", "dni")} temu.`} Never skip leg day.</span></div></div>`;
+  }
   function viewHome() {
     if (!plan()) return viewTrain();
     const p = plan(), nx = nextDay(), t = today();
@@ -718,14 +736,14 @@
       const when = nx.d.date === t ? "dziś" : nx.d.date ? fmtDate(nx.d.date) : "";
       const late = nx.d.date && nx.d.date < t && !nx.done;
       hero = `<div class="home-hero">
-        <div class="home-brand"><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
+        <div class="home-brand"><img class="home-logo" src="${MASCOT}" alt=""><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
         <div class="home-next"><span class="home-k">${nx.done ? "Trening w toku" : "Następny trening"}${when ? " · " + esc(when) : ""}${late ? " (zaległy)" : ""}</span>
           <span class="home-t">${esc(nx.d.name)}</span>
           <span class="home-s">${esc(p.name)} · ${esc(nx.b.name)} · tydzień ${nx.wi + 1} · ${nx.n} ${nx.n === 1 ? "ćwiczenie" : nx.n < 5 ? "ćwiczenia" : "ćwiczeń"}${nx.done ? ` · zrobione ${nx.done}/${nx.n}` : ""}</span></div>
         <button class="btn primary home-go" data-act="homeGo" data-w="${nx.wi}" data-d="${nx.di}">${nx.done ? "Wróć do treningu" : "Zacznij trening"}</button></div>`;
     } else {
       hero = `<div class="home-hero">
-        <div class="home-brand"><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
+        <div class="home-brand"><img class="home-logo" src="${MASCOT}" alt=""><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
         <div class="home-next"><span class="home-k">${esc(p.name)}</span><span class="home-t">Blok zrobiony</span>
           <span class="home-s">Dodaj kolejny tydzień albo nowy blok.</span></div>
         <button class="btn primary home-go" data-act="tab" data-tab="train">Przejdź do planu</button></div>`;
@@ -741,14 +759,16 @@
       const ch = weekE1rmChange(w);
       const chTxt = ch ? `${ch.sum >= 0 ? "+" : "−"}${F(Math.abs(ch.sum), 1)}` : "–";
       const chCls = ch ? (ch.sum > 0 ? "up" : ch.sum < 0 ? "down" : "") : "";
+      const wp = setsPlan ? Math.round((sets / setsPlan) * 100) : 0;
       week = `<div class="card home-week"><div class="label">Ten tydzień · ${esc(b.name)}, tydzień ${b.weeks.indexOf(w) + 1}</div>
+        <div class="home-bar" role="progressbar" aria-label="Zrobione serie w tym tygodniu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${wp}"><i style="width:${wp}%"></i></div>
         <div class="home-stats"><div><b>${daysDone}/${w.days.length}</b><span>treningi</span></div><div><b>${sets}</b><span>z ${setsPlan} serii</span></div>
           <button class="home-e1rm ${chCls}" data-act="tab" data-v="progress" aria-label="Zmiana e1RM w tym tygodniu: ${chTxt} kg. Otwórz Postęp"><b>${chTxt}</b><span>kg e1RM${ch ? ` · ${esc(ch.label)}` : ""}</span></button></div></div>`;
     }
     const nest = `<div class="card home-nest"><div class="label">Gniazdo · wkrótce</div>
       <p class="small muted" style="margin:0">Tu pojawią się znajomi, czat z trenerem i plany od innych osób. Na razie: gotowe plany.</p>
       <button class="btn" data-act="startPlan">Gotowe plany</button></div>`;
-    return `<div class="stack home">${hero}${backupBanner()}${week}${nest}</div>`;
+    return `<div class="stack home">${hero}${legNudge()}${backupBanner()}${week}${nest}</div>`;
   }
 
   // ---- tryb treningu: jeden dzień, własny dolny pasek, podsumowanie. Trwający trening pamiętany w localStorage.
@@ -952,15 +972,16 @@
         if (prev != null && top > prev) recs.push(`${exName(e.exId)}: rekord ${F(top, 2)} kg (single)`);
       }
     }
-    return { name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, done: c.d.entries.filter((e) => e.log).length, n: c.d.entries.length };
+    const legs = c.d.entries.some((e) => e.log && isLegs(e.exId));
+    return { name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, legs, done: c.d.entries.filter((e) => e.log).length, n: c.d.entries.length };
   }
   function viewSummary() {
     const s = ui.summary;
     const vol = s.vol >= 1000 ? `${F(s.vol / 1000, 1)} t` : s.vol > 0 ? `${F(Math.round(s.vol))} kg` : "–";
     const recs = s.recs.length ? `<div class="wk-rec"><span class="wk-live">${s.recs.length === 1 ? "Nowy rekord" : "Nowe rekordy"}</span>${s.recs.map((r) => `<b>${esc(r)}</b>`).join("")}</div>` : "";
     return `<div class="stack wk-sum">
-      <div><div class="wk-done">Trening zakończony</div><h2 class="wk-sum-t">${esc(s.name)}</h2>
-        ${s.done < s.n ? `<p class="small muted" style="margin:4px 0 0">Zapisane ćwiczenia: ${s.done} z ${s.n}.</p>` : ""}</div>
+      <div class="sum-hero"><img src="${MASCOT}" alt=""><div><div class="wk-done">Trening zakończony</div><h2 class="wk-sum-t">${esc(s.name)}</h2>
+        <p class="sum-sub">${s.legs ? "Nogi zaliczone. Nie jesteś bocianem." : "Dobra robota."}${s.done < s.n ? ` Zapisane ćwiczenia: ${s.done} z ${s.n}.` : ""}</p></div></div>
       <div class="wk-kpis"><div class="card"><b class="num">${fmtDur(s.ms)}</b><span>czas</span></div><div class="card"><b class="num">${s.sets}</b><span>${s.sets === 1 ? "seria" : s.sets % 10 >= 2 && s.sets % 10 <= 4 && (s.sets % 100 < 10 || s.sets % 100 >= 20) ? "serie" : "serii"}</span></div><div class="card"><b class="num">${vol}</b><span>objętość</span></div></div>
       ${recs}
       <button class="btn primary home-go" data-act="wkDone">Gotowe</button></div>`;
@@ -1199,7 +1220,7 @@
   function viewProgress() {
     const counts = usedExercises();
     const list = Object.values(S.exercises).filter((x) => counts.has(x.id) && !x.bw);
-    if (!list.length) return `<div class="stack"><h2 class="h2">Postęp</h2><div class="card empty"><div class="big">Brak wyników</div><p class="muted">Zapisz pierwsze serie, a tu pojawi się e1RM i jego trend.</p></div>${progTiles()}${galleryCard()}</div>`;
+    if (!list.length) return `<div class="stack"><h2 class="h2">Postęp</h2><div class="card empty"><img class="empty-stork" src="${MASCOT}" alt=""><div class="big">Brak wyników</div><p class="muted">Zapisz pierwsze serie, a tu pojawi się e1RM i jego trend.</p></div>${progTiles()}${galleryCard()}</div>`;
     if (!ui.ex || !list.some((x) => x.id === ui.ex)) ui.ex = list[0].id;
     const order = ["squat", "bench", "deadlift", "other"];
     const opts = order.map((f) => {
@@ -1459,8 +1480,8 @@
     const counts = usedExercises();
     const inPlan = new Set();
     for (const b of S.blocks) for (const w of b.weeks) for (const d of w.days) for (const e of d.entries) inPlan.add(e.exId);
-    const q = ui.search.trim().toLowerCase();
-    const all = Object.values(S.exercises).filter((x) => (ui.showUnused || inPlan.has(x.id) || counts.has(x.id)) && (!q || x.name.toLowerCase().includes(q)));
+    const q = ui.search.trim();
+    const all = Object.values(S.exercises).filter((x) => (q ? exMatch(x, q) : ui.showUnused || inPlan.has(x.id) || counts.has(x.id)));
     const byMuscle = ui.exGroup === "muscle";
     const order = byMuscle ? Object.keys(MUSCLE) : ["squat", "bench", "deadlift", "other"];
     const groups = order.map((f) => {
@@ -1476,8 +1497,8 @@
       return `<div class="card"><div class="label">${byMuscle ? MUSCLE[f] : FAMILY[f]} · ${items.length}</div>${rows}</div>`;
     }).join("");
     return `<div class="stack">
-      <button class="back-link" data-act="tab" data-tab="train">‹ Trening</button>
-      <h2 class="h2">Ćwiczenia</h2>
+      <button class="back-link" data-act="tab" data-tab="more">‹ Profil</button>
+      <h2 class="h2">Katalog ćwiczeń</h2>
       <input class="input" id="f-search" type="search" placeholder="Szukaj ćwiczenia" value="${esc(ui.search)}" data-input="search" aria-label="Szukaj ćwiczenia">
       <div class="seg" role="group" aria-label="Grupowanie ćwiczeń"><button data-act="exGroup" data-v="family" aria-pressed="${!byMuscle}">Według bojów</button><button data-act="exGroup" data-v="muscle" aria-pressed="${byMuscle}">Według partii</button></div>
       <label class="check"><input type="checkbox" id="f-unused" data-change="unused" ${ui.showUnused ? "checked" : ""}> Pokaż całą bibliotekę (${Object.keys(S.exercises).length} ćwiczeń), nie tylko te z planu</label>
@@ -1563,8 +1584,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       ${backupBanner()}
       <div class="card prof-list">
         ${row("profEdit", "", "Cel treningowy", goal ? esc(goal) : "np. przysiad 160 kg")}
-        ${adv() ? row("tab", "exercises", "Maksy i Training max", "przy ćwiczeniach") : ""}
-        ${row("tab", "exercises", "Ćwiczenia", "biblioteka i Twoje ćwiczenia")}
+        ${row("tab", "exercises", "Katalog ćwiczeń", adv() ? "biblioteka, e1RM i Training max" : "biblioteka i Twoje ćwiczenia")}
         ${row("soon", "Znajomi", "Znajomi", "wkrótce w Gnieździe")}
       </div>
       <div class="label">Ustawienia</div>
@@ -1720,7 +1740,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
         ${rangeHtml(sug)}
         <div class="small muted">${sug.src === "pct_max" ? `z TM ${F(sug.basis, 2)} kg${sug.refEx && S.exercises[sug.refEx] ? " (" + esc(exName(sug.refEx)) + ")" : ""}` : sug.src === "pct_top" ? `z top seta ${F(sug.basis, 2)} kg` : sug.src === "manual" ? "wpisany ręcznie" : sug.src === "prog" ? `z ostatniego wyniku (${esc(F(sug.basis, 2))} kg, ${esc(fmtDate(sug.last.date))}): ${esc(sug.why)}` : sug.basis ? `z e1RM ${F(sug.basis)} kg${sug.manual ? " (wpisany ręcznie przy ćwiczeniu)" : sug.low ? " (mało pewny — serie z niskim RPE)" : ""}` : sug.src === "kg" ? "ciężar z planu" : ""}</div>
         ${workUpHtml(c, sug)}
-      </div>` : sug && sug.note ? `<div class="banner info">Brak sugestii: ${esc(sug.note)}. ${sug.note === "brak TM" ? "Wpisz Training max: zakładka Ćwiczenia → Training max (TM)." : sug.src === "pct_top" ? "Pojawi się po ustaleniu ciężaru top seta (wyżej w tym dniu)." : "Pojawi się po pierwszym zapisanym wyniku z RPE."}</div>` : "";
+      </div>` : sug && sug.note ? `<div class="banner info">Brak sugestii: ${esc(sug.note)}. ${sug.note === "brak TM" ? "Wpisz Training max: Profil → Katalog ćwiczeń → Training max (TM)." : sug.src === "pct_top" ? "Pojawi się po ustaleniu ciężaru top seta (wyżej w tym dniu)." : "Pojawi się po pierwszym zapisanym wyniku z RPE."}</div>` : "";
     const manualKg = e.kgMode === "manual";
     const srcHtml = e.log || (!adv() && !manualKg) ? "" : `<div class="field"><span>Ciężar sugerowany</span>
         <div class="seg" role="group" aria-label="Skąd ciężar sugerowany">
@@ -1831,6 +1851,43 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     return bySpec || any;
   }
 
+
+  // ---- wyszukiwanie ćwiczeń (katalog i wybór w planie): bez polskich znaków, słowa w dowolnej kolejności,
+  // polskie słowa tłumaczone na angielskie nazwy (przysiad → squat), także po partii i boju
+  const normTxt = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l");
+  const PL_EX = { przysiad: "squat", przysiady: "squat", martwy: "deadlift", martwego: "deadlift", ciag: "deadlift", wyciskanie: "press", lawka: "bench", lawce: "bench", wioslowanie: "row", podciaganie: "pull", podciagniecia: "pull", pompki: "push", uginanie: "curl", prostowanie: "extension", wykroki: "lunge", wykrok: "lunge", hantle: "dumbbell", hantla: "dumbbell", hantlami: "dumbbell", sztanga: "barbell", sztangi: "barbell", wznosy: "raise", wznos: "raise", rozpietki: "fly", brzuch: "ab", plank: "plank", deska: "plank", wyprosty: "extension", przyciaganie: "pull", sciaganie: "pulldown", drazek: "bar", maszyna: "machine", wyciag: "cable", linka: "cable", lydki: "calf", szrugsy: "shrug", dipy: "dip", pompka: "push", hip: "hip", unoszenie: "raise", przedni: "front", tylny: "rear", wysoki: "high", niski: "low", pauza: "paused", pauzowany: "paused", stopami: "feet", nogi: "leg", nog: "leg" };
+  function exHay(x) {
+    if (!x._hay) Object.defineProperty(x, "_hay", { value: normTxt([x.name, FAMILY[x.family] || "", MUSCLE[x.muscle] || "", ...(x.sec || []).map((m) => MUSCLE[m] || "")].join(" ")), enumerable: false, writable: true });
+    return x._hay;
+  }
+  function exMatch(x, q) {
+    const words = normTxt(q).split(/[^a-z0-9+]+/).filter(Boolean);
+    if (!words.length) return true;
+    const hay = exHay(x), toks = hay.split(/[^a-z0-9+]+/);
+    return words.every((w) => {
+      const alt = PL_EX[w];
+      const ok = (t) => toks.some((k) => k.startsWith(t)) || (t.length >= 4 && hay.includes(t));
+      return ok(w) || (alt && ok(alt)) || Object.entries(PL_EX).some(([pl, en]) => pl.startsWith(w) && w.length >= 3 && ok(en));
+    });
+  }
+  // trafienie w samą nazwę (a nie tylko w partię / mięsień asystujący) idzie wyżej
+  const exMatchName = (x, q) => exMatch({ name: x.name, _hay: normTxt(x.name) }, q);
+  function exSearch(q, limit) {
+    const inPlan = new Set();
+    for (const b of S.blocks) for (const w of b.weeks) for (const d of w.days) for (const e of d.entries) inPlan.add(e.exId);
+    const nq = normTxt(q).trim();
+    return Object.values(S.exercises).filter((x) => exMatch(x, q)).sort((a, b) => {
+      const sa = normTxt(a.name).startsWith(nq) ? 0 : 1, sb = normTxt(b.name).startsWith(nq) ? 0 : 1;
+      const na = exMatchName(a, q) ? 0 : 1, nb = exMatchName(b, q) ? 0 : 1;
+      return (na - nb) || (inPlan.has(b.id) - inPlan.has(a.id)) || (sa - sb) || (b.comp - a.comp) || a.name.length - b.name.length;
+    }).slice(0, limit || 8);
+  }
+  function exSuggestHtml(q) {
+    if (!q.trim()) return "";
+    const list = exSearch(q, 8);
+    return list.map((x) => `<button class="sugg-row" data-act="exPick" data-v="${esc(x.id)}"><b>${esc(x.name)}</b><span>${esc(MUSCLE[x.muscle] || FAMILY[x.family] || "")}</span></button>`).join("")
+      + `<button class="sugg-row sugg-new" data-act="exPickNew"><b>+ Nowe ćwiczenie „${esc(q.trim())}”</b><span>${list.length ? "nie ma go na liście" : "brak w katalogu"}</span></button>`;
+  }
   // ---- edycja wpisu w planie
   // lista wyboru: najpierw ćwiczenia, które już masz w planach, potem cała biblioteka według partii mięśniowych
   function exerciseOptions(selected) {
@@ -1873,7 +1930,10 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     const eAttr = refAttr(c.b, c.wi, c.di, isNew ? "" : ref.e);
     openSheet(`
       <div><h3>${isNew ? "Nowe ćwiczenie w planie" : "Edycja planu"}</h3><div class="sub">${esc(c.b.name)} · T${c.wi + 1} · ${esc(c.d.name)}</div></div>
-      <label class="field"><span>Ćwiczenie</span><select class="input" id="e-ex" data-change="entryEx">${exerciseOptions(e.exId)}</select></label>
+      <div class="field"><span>Ćwiczenie</span>
+        <input class="input" id="e-search" type="search" autocomplete="off" data-input="exsugg" placeholder="Szukaj: np. przysiad, squat, biceps" aria-label="Szukaj ćwiczenia w katalogu">
+        <div class="sugg" id="e-sugg" role="listbox" aria-label="Podpowiedzi ćwiczeń"></div>
+        <select class="input" id="e-ex" data-change="entryEx" aria-label="Wybrane ćwiczenie">${exerciseOptions(e.exId)}</select></div>
       <div class="field" id="e-new" hidden><span>Nazwa nowego ćwiczenia</span><input class="input" id="e-newname" placeholder="np. Pin Squat">
         <select class="input" id="e-newfam" aria-label="Rodzina">${Object.entries(FAMILY).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
       <div class="row2">
@@ -3260,6 +3320,17 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       toast("Zapisano pomiar."); sheetBody(); render(true);
     },
     bodyDel(el) { S.settings.body = (S.settings.body || []).filter((x) => x.d !== el.dataset.v); Store.touchMeta(); sheetBody(); render(true); },
+    exPick(el) {
+      const sel = $("#e-ex"); if (!sel) return;
+      sel.value = el.dataset.v; const q = $("#e-search"); if (q) q.value = ""; const box = $("#e-sugg"); if (box) box.innerHTML = "";
+      toggleNewEx(); sel.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    exPickNew() {
+      const sel = $("#e-ex"), q = $("#e-search"); if (!sel) return;
+      const name = q ? q.value.trim() : ""; sel.value = "__new"; toggleNewEx();
+      const nn = $("#e-newname"); if (nn && name) nn.value = name.charAt(0).toUpperCase() + name.slice(1);
+      if (q) q.value = ""; const box = $("#e-sugg"); if (box) box.innerHTML = "";
+    },
     restPill() {
       const left = restLeft();
       if (left != null && left <= 0) { WK.rest = null; wkSave(); restArm(); render(); return; }
@@ -3616,6 +3687,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
   });
   document.addEventListener("input", (ev) => {
     const el = ev.target;
+    if (el.dataset && el.dataset.input === "exsugg") { const box = $("#e-sugg"); if (box) box.innerHTML = exSuggestHtml(el.value); return; }
     if (el.dataset && el.dataset.input === "search") {
       ui.search = el.value;
       const pos = el.selectionStart;
@@ -3698,7 +3770,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       }
       if (ui.tab === "more" && ui.sub) { ui.sub = null; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
       if (ui.tab === "summary") { ui.summary = null; ui.tab = "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
-      if (ui.tab !== "home" && plan()) { ui.tab = ui.tab === "exercises" ? "train" : "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
+      if (ui.tab !== "home" && plan()) { ui.tab = ui.tab === "exercises" ? "more" : "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
       if (!armed) {
         // pierwsze „wstecz” na planie: zostajemy na wpisie bazowym, kolejne naciśnięcie zamknie aplikację
         armed = true; toast("Naciśnij „wstecz” jeszcze raz, aby zamknąć aplikację.");
