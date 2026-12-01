@@ -1386,7 +1386,14 @@
       <td>${r.sets}</td><td>${Math.round(r.reps)}</td><td>${F(r.volume / 1000, 1)}</td><td>${r.top ? F(r.top) : "–"}</td></tr>`).join("");
     return `<div class="stack">
       <h2 class="h2">Postęp</h2>
-      <div class="ex-chips" role="group" aria-label="Ćwiczenie">${list.slice().sort((x, y) => (y.comp - x.comp) || (order.indexOf(x.family) - order.indexOf(y.family)) || (counts.get(y.id) - counts.get(x.id))).map((x) => `<button class="chip" data-act="progEx" data-v="${esc(x.id)}" aria-pressed="${x.id === ui.ex}">${esc(x.comp && FAMILY[x.family] ? FAMILY[x.family] : x.name)}</button>`).join("")}</div>
+      <div class="ex-chips" role="group" aria-label="Ćwiczenie">${(() => {
+        // tylko trzy boje startowe i „Inne ▾” z listą pozostałych ćwiczeń (uwaga Pawła 01.12.2026)
+        const comp = ["squat", "bench", "deadlift"].map((f) => list.find((x) => x.comp && x.family === f)).filter(Boolean);
+        const others = list.filter((x) => !comp.includes(x));
+        const sel = others.find((x) => x.id === ui.ex);
+        return comp.map((x) => `<button class="chip" data-act="progEx" data-v="${esc(x.id)}" aria-pressed="${x.id === ui.ex}">${esc({ squat: "Przysiad", bench: "Wyciskanie", deadlift: "Martwy" }[x.family])}</button>`).join("")
+          + (others.length ? `<button class="chip" data-act="progOther" aria-pressed="${!!sel}">Inne ▾</button>` : "");
+      })()}</div>
       <div class="card">
         <div class="hero"><span class="label">Bieżący e1RM · ${esc(ex.name)} <button class="qmark" data-act="howSheet" aria-label="Jak aplikacja liczy e1RM">?</button></span>
           <span class="hero-num">${cur ? F(cur.value) : "–"}<small>kg</small></span>
@@ -3480,7 +3487,16 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       const nn = $("#e-newname"); if (nn && name) nn.value = name.charAt(0).toUpperCase() + name.slice(1);
       if (q) q.value = ""; const box = $("#e-sugg"); if (box) box.innerHTML = "";
     },
-    progEx(el) { ui.ex = el.dataset.v; ui.allSess = false; render(); },
+    progEx(el) { ui.ex = el.dataset.v; ui.allSess = false; closeSheet(true); render(); window.scrollTo(0, 0); },
+    progOther() {
+      const counts = usedExercises();
+      const list = Object.values(S.exercises).filter((x) => counts.has(x.id) && !x.bw && !(x.comp && ["squat", "bench", "deadlift"].includes(x.family) && Object.values(S.exercises).find((y) => y.comp && y.family === x.family) === x));
+      const groups = ["squat", "bench", "deadlift", "other"].map((f) => {
+        const items = list.filter((x) => x.family === f).sort((a, b) => a.name.localeCompare(b.name));
+        return items.length ? `<div class="label" style="margin-top:6px">${esc(FAMILY[f])}</div>${items.map((x) => `<button class="list-row" data-act="progEx" data-v="${esc(x.id)}"><span class="t">${esc(x.name)}</span><span class="s">${x.id === ui.ex ? "wybrane" : "›"}</span></button>`).join("")}` : "";
+      }).join("");
+      openSheet(`<div><h3>Inne ćwiczenia</h3><div class="sub">Ćwiczenia z zapisanymi wynikami.</div></div><div>${groups || '<p class="muted">Brak innych ćwiczeń z wynikami.</p>'}</div>`);
+    },
     howSheet() { openSheet(`<div><h3>Jak aplikacja liczy</h3><div class="sub">e1RM, sugestie ciężaru i progresje.</div></div><div class="how">${howHtml()}</div>`); },
     glSex(el) { S.settings.glSex = el.dataset.v; Store.touchMeta(); render(); },
     restPill() {

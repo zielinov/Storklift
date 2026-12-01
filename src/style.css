@@ -685,3 +685,5 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .reg-col i.fut { opacity: .35; }
 .rm-table td.rm1 { font-weight: 800; }
 .sum-row td { border-top: 2px solid var(--line); }
+.ex-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }
+.ex-chips .chip { min-width: 0; padding: 0 0.375rem; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; }
