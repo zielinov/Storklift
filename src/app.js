@@ -1174,7 +1174,7 @@
   function viewProgress() {
     const counts = usedExercises();
     const list = Object.values(S.exercises).filter((x) => counts.has(x.id) && !x.bw);
-    if (!list.length) return `<div class="stack"><h2 class="h2">Postęp</h2><div class="card empty"><div class="big">Brak wyników</div><p class="muted">Zapisz pierwsze serie, a tu pojawi się e1RM i jego trend.</p></div></div>`;
+    if (!list.length) return `<div class="stack"><h2 class="h2">Postęp</h2><div class="card empty"><div class="big">Brak wyników</div><p class="muted">Zapisz pierwsze serie, a tu pojawi się e1RM i jego trend.</p></div>${progTiles()}${galleryCard()}</div>`;
     if (!ui.ex || !list.some((x) => x.id === ui.ex)) ui.ex = list[0].id;
     const order = ["squat", "bench", "deadlift", "other"];
     const opts = order.map((f) => {
@@ -1224,6 +1224,7 @@
         <div class="chart-wrap" id="chart"></div>
         <div class="legend"><span><i style="background:var(--accent)"></i>e1RM sesji</span><span><i style="border:2px solid var(--muted);background:transparent"></i>niskie RPE lub pominięty (niewliczone)</span><span><i style="border:2px solid var(--bad);background:transparent"></i>podejrzany skok</span><span><i style="background:none;border-top:2px dashed var(--ink-2);border-radius:0;height:0;width:.875rem"></i>bieżący e1RM</span></div>
       </div>
+      ${progTiles()}${galleryCard()}
       ${(() => {
         const items = [];
         for (const b of S.blocks) b.weeks.forEach((w, wi) => w.days.forEach((d, di) => d.entries.forEach((e, ei) => {
@@ -1245,6 +1246,64 @@
     </div>`;
   }
 
+
+  // ---- Postęp: przegląd wg makiety (01.12.2026): kafelki Rekordy i Pomiary, galeria nagrań
+  // Rekord = najcięższy single (dowolne RPE), osobno dla każdego ćwiczenia
+  function records() {
+    const best = new Map();
+    for (const b of S.blocks) for (const w of b.weeks) for (const d of w.days) for (const e of d.entries) {
+      if (!e.log || (S.exercises[e.exId] || {}).bw) continue;
+      const cand = [];
+      if (Array.isArray(e.log.sets) && e.log.sets.length) e.log.sets.forEach((x) => cand.push(x)); else cand.push({ kg: e.log.kg, reps: e.log.reps != null ? e.log.reps : E.targetReps(e) });
+      for (const x of cand) {
+        const kg = Number(x.kg); if (!(kg > 0) || Number(x.reps) !== 1) continue;
+        const cur = best.get(e.exId);
+        if (!cur || kg > cur.kg) best.set(e.exId, { exId: e.exId, kg, date: e.log.at || d.date || "" });
+      }
+    }
+    const ord = { squat: 0, bench: 1, deadlift: 2, other: 3 };
+    return [...best.values()].sort((a, b) => { const A = S.exercises[a.exId] || {}, B = S.exercises[b.exId] || {}; return (ord[A.family] ?? 3) - (ord[B.family] ?? 3) || (B.comp - A.comp) || b.kg - a.kg; });
+  }
+  const bodyLog = () => (Array.isArray(S.settings.body) ? S.settings.body.slice().sort((a, b) => a.d.localeCompare(b.d)) : []);
+  function progTiles() {
+    const rec = records(), body = bodyLog(), last = body[body.length - 1];
+    const ord = { squat: 0, bench: 1, deadlift: 2, other: 3 };
+    const top = rec.slice().sort((a, b) => ((S.exercises[b.exId] || {}).comp - (S.exercises[a.exId] || {}).comp) || (ord[(S.exercises[a.exId] || {}).family] ?? 3) - (ord[(S.exercises[b.exId] || {}).family] ?? 3));
+    const recTxt = rec.length ? top.slice(0, 3).map((r) => `<span class="tile-line"><span>${esc(FAMILY[(S.exercises[r.exId] || {}).family] && (S.exercises[r.exId] || {}).comp ? FAMILY[S.exercises[r.exId].family] : exName(r.exId))}</span><b>${F(r.kg, 2)} kg</b></span>`).join("") : `<span class="small muted">Najcięższy single (1 powt.) pojawi się tutaj.</span>`;
+    let bodyTxt = `<span class="small muted">Dodaj masę ciała.</span>`;
+    if (last) {
+      const first = body.find((x) => x.d >= E.addDays(last.d, -30)) || body[0];
+      const ch = last.kg - first.kg;
+      bodyTxt = `<span class="tile-big">${F(last.kg, 1)} kg</span><span class="small muted">${esc(fmtDate(last.d))}${first !== last && Math.abs(ch) >= 0.05 ? ` · ${ch > 0 ? "+" : "−"}${F(Math.abs(ch), 1)} kg w miesiąc` : ""}</span>`;
+    }
+    return `<div class="tiles">
+      <button class="card tile" data-act="recSheet"><span class="label">Rekordy</span>${recTxt}</button>
+      <button class="card tile" data-act="bodySheet"><span class="label">Pomiary</span><span class="small muted" style="margin-top:-2px">Masa ciała</span>${bodyTxt}</button>
+    </div>`;
+  }
+  function galleryCard() {
+    const list = vids.slice().sort((a, b) => b.at - a.at);
+    if (!list.length) return `<div class="card gallery"><div class="label">Galeria nagrań</div><p class="small muted" style="margin:0">Nagrania z zakładki Kamera w trakcie treningu pojawią się tutaj. Są tylko w tym telefonie.</p></div>`;
+    const shown = ui.allVids ? list : list.slice(0, 6);
+    return `<div class="card gallery"><div class="label">Galeria nagrań · ${list.length}</div>
+      <div class="vid-grid">${shown.map((v) => `<button class="vid-tile" data-act="vidPlay" data-v="${esc(v.id)}" aria-label="Odtwórz: ${esc(exName(v.exId))}"><span class="vid-play-ic" aria-hidden="true">▶</span>
+        <span class="vid-cap"><b>${esc(exName(v.exId))}</b>${v.kg != null ? F(v.kg, 2) + " kg · " : ""}${esc(fmtDate(v.date, false))}</span></button>`).join("")}</div>
+      ${list.length > 6 ? `<button class="btn link" data-act="allVids">${ui.allVids ? "Pokaż mniej" : `Pokaż wszystkie (${list.length})`}</button>` : ""}</div>`;
+  }
+  function sheetRecords() {
+    const rec = records();
+    openSheet(`<div><h3>Rekordy</h3><div class="sub">Najcięższy single (1 powtórzenie, dowolne RPE) w każdym ćwiczeniu.</div></div>
+      ${rec.length ? `<div>${rec.map((r) => `<div class="sess"><div><b>${esc(exName(r.exId))}</b><div class="small muted">${esc(fmtDate(r.date))}</div></div><div class="num" style="font-size:1.375rem;font-weight:700">${F(r.kg, 2)} kg</div></div>`).join("")}</div>`
+        : `<p class="muted">Jeszcze nie ma rekordów. Zapisz serię na 1 powtórzenie, a pojawi się tutaj.</p>`}`);
+  }
+  function sheetBody() {
+    const body = bodyLog().reverse();
+    openSheet(`<div><h3>Masa ciała</h3><div class="sub">Pomiary są na Twoim koncie razem z treningami.</div></div>
+      <div class="row2"><label class="field"><span>Masa (kg)</span><input class="input num" id="b-kg" inputmode="decimal" placeholder="np. 82,4" value="${body[0] ? F(body[0].kg, 1) : ""}"></label>
+        <label class="field"><span>Data</span><input class="input" id="b-d" type="date" value="${today()}"></label></div>
+      <div class="btn-row"><button class="btn primary" data-act="bodyAdd">Zapisz pomiar</button></div>
+      ${body.length ? `<div>${body.slice(0, 20).map((x) => `<div class="sess"><div><b class="num">${F(x.kg, 1)} kg</b><div class="small muted">${esc(fmtDate(x.d))}</div></div><button class="icon-btn" data-act="bodyDel" data-v="${esc(x.d)}" aria-label="Usuń pomiar z ${esc(fmtDate(x.d))}">×</button></div>`).join("")}</div>` : ""}`);
+  }
   function drawChart() {
     const host = $("#chart");
     if (!host || !ui.ex) return;
@@ -3165,6 +3224,17 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       closeSheet();
     },
     dayToggle(el) { const id = el.dataset.d; if (openDays.has(id)) openDays.delete(id); else openDays.add(id); render(); },
+    recSheet() { sheetRecords(); },
+    bodySheet() { sheetBody(); },
+    allVids() { ui.allVids = !ui.allVids; render(); },
+    bodyAdd() {
+      const kg = parseNum($("#b-kg").value), d = $("#b-d").value || today();
+      if (!(kg > 20 && kg < 400)) { toast("Wpisz masę ciała w kg, np. 82,4."); return; }
+      const list = Array.isArray(S.settings.body) ? S.settings.body.filter((x) => x.d !== d) : [];
+      list.push({ d, kg: Math.round(kg * 10) / 10 }); S.settings.body = list; Store.touchMeta();
+      toast("Zapisano pomiar."); sheetBody(); render(true);
+    },
+    bodyDel(el) { S.settings.body = (S.settings.body || []).filter((x) => x.d !== el.dataset.v); Store.touchMeta(); sheetBody(); render(true); },
     restPill() {
       const left = restLeft();
       if (left != null && left <= 0) { WK.rest = null; wkSave(); restArm(); render(); return; }
