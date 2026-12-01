@@ -48,10 +48,19 @@ jobs:
       - name: Klucz podpisu
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE }}
+          KS_PASS_RAW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/storklift.keystore"
+            # spacje i entery wklejone razem z sekretem nie przeszkadzają: usuwamy je
+            printf '%s' "$KS_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/storklift.keystore"
+            PASS=$(printf '%s' "$KS_PASS_RAW" | tr -d '[:space:]')
+            echo "::add-mask::$PASS"
+            if ! keytool -list -keystore "$RUNNER_TEMP/storklift.keystore" -storepass "$PASS" -alias storklift >/dev/null; then
+              echo "::error::Klucz podpisu albo hasło w ustawieniach repozytorium są niepoprawne (ANDROID_KEYSTORE / ANDROID_KEYSTORE_PASSWORD)."
+              exit 1
+            fi
             echo "KS_FILE=$RUNNER_TEMP/storklift.keystore" >> "$GITHUB_ENV"
+            echo "KS_PASS=$PASS" >> "$GITHUB_ENV"
           else
             echo "::warning::Brak klucza podpisu w ustawieniach repozytorium: powstaje wersja testowa (kolejne wersje trzeba będzie instalować od nowa)."
           fi
@@ -64,8 +73,6 @@ jobs:
           npx cap sync android
 
       - name: Budowa
-        env:
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         working-directory: native/android
         run: |
           chmod +x gradlew
