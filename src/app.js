@@ -739,6 +739,7 @@
     WK.view = "plan";
     ui.planId = b.planId; ui.blockId = b.id; ui.wi = wi; ui.tab = "train"; ui.summary = null;
     wkSave(); closeSheet(true); render(); window.scrollTo(0, 0);
+    lnAsk();
   }
   const fmtDur = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
   // serie dnia: zrobione (z wyniku) / zaplanowane
@@ -841,7 +842,7 @@
   const isMainEntry = (e) => !!e && ((S.exercises[e.exId] || {}).comp || e.tier === "T1" || e.tier === "main");
   let restTimer = 0;
   function restArm() {
-    clearTimeout(restTimer); restTimer = 0;
+    clearTimeout(restTimer); restTimer = 0; restNative();
     if (!WK || !WK.rest || WK.rest.done) return;
     restTimer = setTimeout(restRing, Math.max(0, WK.rest.end - Date.now()) + 50);
   }
@@ -880,9 +881,29 @@
       });
     } catch { }
   }
-  const canNotify = () => !window.claude && Store.mode !== "cloud" && "Notification" in window && "serviceWorker" in navigator && /^https?:$/.test(location.protocol);
+  // aplikacja na Androida (Capacitor): powiadomienie o końcu przerwy planuje system telefonu, więc przyjdzie też przy zablokowanym ekranie
+  const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const LN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LocalNotifications : null;
+  const REST_NID = 7001;
+  let lnPerm = "default", lnExact = true;
+  function lnRefresh() {
+    if (!LN) return;
+    LN.checkPermissions().then((r) => { lnPerm = r.display === "granted" ? "granted" : r.display === "denied" ? "denied" : "default"; if (WK && WK.view === "timer") render(); }).catch(() => { });
+    if (LN.checkExactNotificationSetting) LN.checkExactNotificationSetting().then((r) => { lnExact = r.exact_alarm !== "denied"; if (WK && WK.view === "timer") render(); }).catch(() => { });
+  }
+  function lnAsk() { if (LN && lnPerm === "default") LN.requestPermissions().then(lnRefresh).catch(() => { }); }
+  function restNative() {
+    if (!LN) return;
+    const r = WK && WK.rest;
+    LN.cancel({ notifications: [{ id: REST_NID }] }).catch(() => { }).finally(() => {
+      if (!r || r.done || r.end <= Date.now() + 500) return;
+      LN.schedule({ notifications: [{ id: REST_NID, title: "Koniec przerwy", body: "Czas na kolejną serię." + (r.ex ? ` (${r.ex})` : ""), schedule: { at: new Date(r.end), allowWhileIdle: true } }] }).catch(() => { });
+    });
+  }
+  const canNotify = () => !!LN || (!window.claude && Store.mode !== "cloud" && "Notification" in window && "serviceWorker" in navigator && /^https?:$/.test(location.protocol));
+  const notifPerm = () => (LN ? lnPerm : "Notification" in window ? Notification.permission : "denied");
   function restNotify() {
-    if (!canNotify() || Notification.permission !== "granted") return;
+    if (LN || !canNotify() || Notification.permission !== "granted") return;
     const body = "Czas na kolejną serię." + (WK && WK.rest && WK.rest.ex ? ` (${WK.rest.ex})` : "");
     navigator.serviceWorker.ready.then((r) => r.showNotification("Koniec przerwy", { body, tag: "storklift-rest", renotify: true, vibrate: [300, 150, 300, 150, 300], icon: "icon-192.png", badge: "icon-192.png" })).catch(() => { });
   }
@@ -910,9 +931,11 @@
   function viewTimer() {
     const r = WK.rest, left = restLeft(), frac = left == null || left <= 0 ? 1 : Math.min(1, left / r.dur);
     const chips = (list, main) => list.map((v) => `<button data-act="restPreset" data-v="${v}" data-main="${main ? 1 : ""}" aria-pressed="${restDef(main) === v}">${fmtDur(v * 1000)}</button>`).join("");
-    const notify = canNotify() && Notification.permission === "default" ? `<button class="btn" data-act="restPerm">Włącz powiadomienie o końcu przerwy</button>
+    const notify = canNotify() && notifPerm() === "default" ? `<button class="btn" data-act="restPerm">Włącz powiadomienie o końcu przerwy</button>
         <p class="small muted" style="margin:-0.375rem 0 0">Przyda się, gdy wyjdziesz z aplikacji albo zablokujesz telefon.</p>`
-      : canNotify() && Notification.permission === "denied" ? `<p class="small muted" style="margin:0">Powiadomienia są wyłączone w ustawieniach telefonu, więc po wyjściu z aplikacji minutnik nie da znać. Po powrocie pokaże dobry czas.</p>`
+      : canNotify() && notifPerm() === "denied" ? `<p class="small muted" style="margin:0">Powiadomienia są wyłączone w ustawieniach telefonu, więc po wyjściu z aplikacji minutnik nie da znać. Po powrocie pokaże dobry czas.</p>`
+      : LN && !lnExact ? `<button class="btn" data-act="restExact">Pozwól na powiadomienie co do sekundy</button>
+        <p class="small muted" style="margin:-0.375rem 0 0">Bez tej zgody Android może spóźnić powiadomienie o końcu przerwy. Włącz „Alarmy i przypomnienia” dla Storklift.</p>`
       : !canNotify() ? `<p class="small muted" style="margin:0">Tutaj minutnik zadzwoni i zawibruje tylko przy otwartej aplikacji. W aplikacji zainstalowanej na telefonie może też wysłać powiadomienie.</p>` : "";
     return `<div class="card rest">
       <div class="rest-k">${left == null ? `Przerwa${restCurrent() ? ` · ${esc(exName(restCurrent().exId))}` : ""}` : `${left > 0 ? "Przerwa" : "Koniec przerwy"}${r.ex ? ` · ${esc(r.ex)}` : ""}`}</div>
@@ -2946,7 +2969,8 @@
       if (WK && WK.rest && WK.rest.main === main) { const start = WK.rest.end - WK.rest.dur * 1000; WK.rest.dur = v; WK.rest.end = start + v * 1000; WK.rest.done = false; if (WK.rest.end <= Date.now()) WK.rest.end = Date.now(); wkSave(); restArm(); }
       render();
     },
-    restPerm() { try { Notification.requestPermission().then(() => render()); } catch { } },
+    restPerm() { if (LN) { LN.requestPermissions().then(lnRefresh).catch(() => { }); return; } try { Notification.requestPermission().then(() => render()); } catch { } },
+    restExact() { if (LN && LN.changeExactNotificationSetting) LN.changeExactNotificationSetting().then(lnRefresh).catch(() => { }); },
     wkFinishYes() { wkFinishNow(); },
     wkStay() { closeSheet(); },
     wkDone() { ui.summary = null; ui.tab = "home"; render(); window.scrollTo(0, 0); },
@@ -3388,9 +3412,10 @@
   // ---------------------------------------------------------------- start
   try { const u = JSON.parse(localStorage.getItem("trening-ui") || "{}"); if (u.ex) ui.ex = u.ex; if (u.planId) ui.planId = u.planId; if (u.pos && typeof u.pos === "object") ui.pos = u.pos; if (u.exGroup) ui.exGroup = u.exGroup; } catch { }
   render();
+  lnRefresh();
   restArm();
   // po powrocie do aplikacji: dokończ przerwę, która minęła w tle, i odśwież czas
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && WK && WK.rest) { if (!WK.rest.done && Date.now() >= WK.rest.end) { WK.rest.done = true; wkSave(); render(); } restTick(); restArm(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) lnRefresh(); if (!document.hidden && WK && WK.rest) { if (!WK.rest.done && Date.now() >= WK.rest.end) { WK.rest.done = true; wkSave(); render(); } restTick(); restArm(); } });
   Store.connect();
 })();
 

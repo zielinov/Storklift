@@ -1,5 +1,6 @@
 <script>
-if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+// w aplikacji na Androida (Capacitor) pliki są w samej aplikacji, więc bez service workera
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.Capacitor) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
 </script>

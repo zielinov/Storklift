@@ -2,3 +2,9 @@ dist/
 data/
 *.local.json
 __pycache__/
+native/www/
+native/android/
+native/node_modules/
+native/package-lock.json
+*.keystore
+*.jks
