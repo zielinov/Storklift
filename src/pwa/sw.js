@@ -1,6 +1,6 @@
 // Działanie bez internetu: najpierw sieć (świeża wersja), a bez sieci kopia z pamięci telefonu.
-const CACHE = "storklift-v5";
-const CORE = ["./", "./index.html", "./manifest.webmanifest", "./manifest-dark.webmanifest", "./manifest-pomost.webmanifest", "./manifest-notes.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
+const CACHE = "storklift-v6";
+const CORE = ["./", "./index.html", "./manifest.webmanifest", "./manifest-dark.webmanifest", "./manifest-pomost.webmanifest", "./manifest-brand.webmanifest", "./manifest-brand-dark.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

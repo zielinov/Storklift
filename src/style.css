@@ -375,58 +375,68 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 :root[data-skin="pomost"] .nw-name { color: var(--ink); }
 
 /* =====================================================================
-   STYL „NOTES” — zeszyt treningowy w kratkę: papier, niebieski długopis,
-   czerwony ołówek do poprawek, zakreślacz na dniach, cyfry z maszyny do pisania.
+   STYL „STORKLIFT” (marka, decyzja Pawła 01.12.2026, zastąpił „Notes”): biel, czerń #121316 i czerwień #E63946,
+   prosta czcionka Inter, białe karty z cienką ramką, zwykłe nagłówki (bez wielkich liter). Jasny lub ciemny jak system.
    ===================================================================== */
-:root[data-skin="notes"] {
-  --bg: #f2f3ee; --surface: #fbfbf7; --surface-2: #eeefe8; --ink: #182033; --ink-2: #3c4558; --muted: #6c7383; --line: #c6c9bd;
-  --accent: #1d3ec2; --accent-ink: #ffffff; --accent-soft: #e0e5f7;
-  --good: #23743a; --good-soft: #dcecdf; --warn: #935f00; --warn-soft: #f4e8c9; --bad: #c4302a; --bad-soft: #f6dcd9;
-  --shadow: 0 1px 0 #c6c9bd;
-  --d1: #ffe14d; --d2: #7fe39b; --d3: #ff9cc3; --d4: #85ccff; --d5: #ffb366; --d6: #c4a3ff; --d7: #c9ccc2;
-  --d1-ink: #182033; --d2-ink: #182033; --d3-ink: #182033; --d4-ink: #182033; --d5-ink: #182033; --d6-ink: #182033; --d7-ink: #182033;
-  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
-  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --r: 2px; --r-md: 2px; --r-sm: 2px; --r-pill: 2px; --r-sheet: 4px;
+:root[data-skin="brand"] {
+  --bg: #F4F5F7; --surface: #FFFFFF; --surface-2: #F1F2F4; --ink: #121316; --ink-2: #3E424B; --muted: #5C606A; --line: #E3E5E9;
+  --accent: #C1121F; --accent-ink: #FFFFFF; --accent-soft: #FDECEE; --brand-red: #E63946;
+  --good: #1E7A46; --good-soft: #E2F3E8; --warn: #8A5300; --warn-soft: #FBF0DC; --bad: #C1121F; --bad-soft: #FDECEE;
+  --shadow: 0 10px 30px rgba(18, 19, 22, .14);
+  --d1: #A0A4AD; --d2: #A0A4AD; --d3: #A0A4AD; --d4: #A0A4AD; --d5: #A0A4AD; --d6: #A0A4AD; --d7: #A0A4AD;
+  --d1-ink: #121316; --d2-ink: #121316; --d3-ink: #121316; --d4-ink: #121316; --d5-ink: #121316; --d6-ink: #121316; --d7-ink: #121316;
+  --font-display: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-num: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --r: 1rem; --r-md: 0.75rem; --r-sm: 0.625rem; --r-pill: 62.4375rem; --r-sheet: 1.25rem;
   color-scheme: light;
 }
-:root[data-skin="notes"] body {
-  background-color: var(--bg);
-  background-image: linear-gradient(rgba(29, 62, 194, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(29, 62, 194, .07) 1px, transparent 1px);
-  background-size: 1.375rem 1.375rem;
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="brand"]:not([data-theme="light"]) {
+    --bg: #121316; --surface: #1B1D22; --surface-2: #23262D; --ink: #F8F9FA; --ink-2: #C9CCD2; --muted: #9A9FA8; --line: #2E3138;
+    --accent: #FF6B76; --accent-ink: #FFFFFF; --accent-soft: #3A1A1E;
+    --good: #57C98B; --good-soft: #15301F; --warn: #EAA94A; --warn-soft: #34260F; --bad: #FF6B76; --bad-soft: #3A1A1E;
+    --shadow: 0 10px 30px rgba(0, 0, 0, .5);
+    --d1: #6B6F78; --d2: #6B6F78; --d3: #6B6F78; --d4: #6B6F78; --d5: #6B6F78; --d6: #6B6F78; --d7: #6B6F78;
+    --d1-ink: #F8F9FA; --d2-ink: #F8F9FA; --d3-ink: #F8F9FA; --d4-ink: #F8F9FA; --d5-ink: #F8F9FA; --d6-ink: #F8F9FA; --d7-ink: #F8F9FA;
+    color-scheme: dark;
+  }
 }
-:root[data-skin="notes"] .top { background: var(--bg); border-bottom: 2px solid var(--ink); }
-:root[data-skin="notes"] .block-btn { font-weight: 700; }
-:root[data-skin="notes"] .plan-btn { color: var(--bad); letter-spacing: .1em; }
-:root[data-skin="notes"] .chip { background: var(--surface); border-color: var(--ink-2); font-family: var(--font-num); font-size: 1rem; font-weight: 600; }
-:root[data-skin="notes"] .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-:root[data-skin="notes"] .day { background: var(--surface); border: 1px solid var(--line); box-shadow: 0.1875rem 0.1875rem 0 rgba(24, 32, 51, .08); }
-:root[data-skin="notes"] .day-head { background: transparent; border-bottom: 2px solid var(--ink); }
-:root[data-skin="notes"] .day-title { color: var(--ink); background: linear-gradient(transparent 52%, var(--day) 52%, var(--day) 92%, transparent 92%); padding: 0 .2em; margin-left: -.2em; }
-:root[data-skin="notes"] .day-head .day-date, :root[data-skin="notes"] .day-head .day-count { color: var(--muted); font-family: var(--font-num); font-size: 0.8125rem; }
-:root[data-skin="notes"] .exg { border-bottom: 1px solid var(--line); }
-:root[data-skin="notes"] .exg-name { color: var(--accent); font-weight: 600; }
-:root[data-skin="notes"] .exg-name small { color: var(--muted); font-family: var(--font-num); letter-spacing: 0; text-transform: none; }
-:root[data-skin="notes"] .entry { border-top: 1px dashed var(--line); }
-:root[data-skin="notes"] .rx-main { font-size: 1.125rem; font-weight: 600; }
-:root[data-skin="notes"] .res-kg { font-size: 1.25rem; font-weight: 600; }
-:root[data-skin="notes"] .res-kg.sug { color: var(--accent); font-weight: 500; }
-:root[data-skin="notes"] .pill { background: transparent; border: 1px solid currentColor; font-weight: 600; }
-:root[data-skin="notes"] .day-add { color: var(--accent); border-top: 1px solid var(--line); }
-:root[data-skin="notes"] .card { border: 1px solid var(--line); box-shadow: 0.1875rem 0.1875rem 0 rgba(24, 32, 51, .08); }
-:root[data-skin="notes"] .h2 { border-bottom: 2px solid var(--ink); padding-bottom: .1em; }
-:root[data-skin="notes"] .hero-num { font-size: 3.25rem; font-weight: 600; letter-spacing: -.02em; }
-:root[data-skin="notes"] .btn.primary { background: var(--accent); }
-:root[data-skin="notes"] .chips button { font-size: 1.0625rem; }
-:root[data-skin="notes"] .chips button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-:root[data-skin="notes"] .sugbox { background: var(--surface); border: 1px dashed var(--accent); }
-:root[data-skin="notes"] .sheet { border-top: 2px solid var(--ink); }
-:root[data-skin="notes"] .tabbar { background: var(--surface); border-top: 2px solid var(--ink); }
-:root[data-skin="notes"] .tab[aria-current="page"] { background: transparent; color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-:root[data-skin="notes"] .nw-day-head { background: transparent; border-bottom: 2px solid var(--ink); }
-:root[data-skin="notes"] .nw-day-head b { background: linear-gradient(transparent 52%, var(--day) 52%, var(--day) 92%, transparent 92%); }
-:root[data-skin="notes"] .nw-name { color: var(--accent); }
+:root[data-skin="brand"][data-theme="dark"] {
+  --bg: #121316; --surface: #1B1D22; --surface-2: #23262D; --ink: #F8F9FA; --ink-2: #C9CCD2; --muted: #9A9FA8; --line: #2E3138;
+  --accent: #FF6B76; --accent-soft: #3A1A1E; --bad: #FF6B76; --bad-soft: #3A1A1E;
+  --d1: #6B6F78; --d2: #6B6F78; --d3: #6B6F78; --d4: #6B6F78; --d5: #6B6F78; --d6: #6B6F78; --d7: #6B6F78;
+  --d1-ink: #F8F9FA; --d2-ink: #F8F9FA; --d3-ink: #F8F9FA; --d4-ink: #F8F9FA; --d5-ink: #F8F9FA; --d6-ink: #F8F9FA; --d7-ink: #F8F9FA;
+  color-scheme: dark;
+}
+:root[data-skin="brand"] .num { letter-spacing: 0; }
+:root[data-skin="brand"] .h2, :root[data-skin="brand"] .block-btn, :root[data-skin="brand"] .day-title, :root[data-skin="brand"] .sheet h3,
+:root[data-skin="brand"] .nw-day-head b, :root[data-skin="brand"] .empty .big { text-transform: none; letter-spacing: -0.01em; font-weight: 800; }
+:root[data-skin="brand"] .h2 { font-size: 1.75rem; }
+:root[data-skin="brand"] .block-btn { font-size: 1.75rem; }
+:root[data-skin="brand"] .day-title { font-size: 1.125rem; }
+:root[data-skin="brand"] .sheet h3 { font-size: 1.5rem; }
+:root[data-skin="brand"] .plan-btn { color: var(--muted); letter-spacing: .04em; }
+:root[data-skin="brand"] .day, :root[data-skin="brand"] .nw-day { background: var(--surface); border-color: var(--line); }
+:root[data-skin="brand"] .day-head, :root[data-skin="brand"] .nw-day-head { background: var(--surface); border-bottom-color: var(--line); }
+:root[data-skin="brand"] .exg { border-bottom-color: var(--line); }
+:root[data-skin="brand"] .entry { border-top-color: var(--line); }
+:root[data-skin="brand"] .exg-name { color: var(--ink); }
+:root[data-skin="brand"] .rx-main, :root[data-skin="brand"] .res-kg { font-weight: 700; }
+:root[data-skin="brand"] .day-add { color: var(--accent); }
+:root[data-skin="brand"] .btn.primary { background: var(--brand-red, #E63946); border-color: var(--brand-red, #E63946); color: #fff; font-weight: 800; }
+:root[data-skin="brand"] .chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+:root[data-skin="brand"] .seg button[aria-pressed="true"] { color: var(--ink); }
+:root[data-skin="brand"] .home-hero { border: 1px solid var(--line); }
+:root[data-skin="brand"] .tab[aria-current="page"] { background: transparent; color: var(--accent); }
+:root[data-skin="brand"] .tabbar-wk .tab[aria-current="page"] { background: rgba(255, 255, 255, .1); color: #F8F9FA; }
+:root[data-skin="brand"] .sugbox { background: var(--surface-2); border: 1px solid var(--line); }
+:root[data-skin="brand"] .sugbox .k { color: var(--ink); }
+:root[data-skin="brand"] .res-kg.sug { color: var(--ink); }
+:root[data-skin="brand"] .wu.wu-goal { background: var(--ink); color: var(--bg); }
+:root[data-skin="brand"] .look-opt[aria-pressed="true"] { border-color: var(--brand-red, #E63946); }
+:root[data-skin="brand"] .rest-fg { stroke: var(--brand-red, #E63946); }
+:root[data-skin="brand"] .rest-fg.over { stroke: var(--ink); }
 
 :root[data-skin] .res-kg.none { font-family: var(--font-body); font-size: 0.9375rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 
@@ -573,3 +583,16 @@ body.in-wk .tabbar-wk { display: grid; }
    Pola do wpisywania działają normalnie. */
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+
+/* dni w Treningu: zwinięte do jednej linii, rozwijane dotknięciem */
+.day-c .day-row { display: flex; align-items: center; gap: 0.5rem; padding-right: 0.75rem; }
+.day-tog { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem; padding: 0.875rem 0.875rem; border: 0; background: none; text-align: left; color: var(--ink); min-height: 3.5rem; }
+.day-row-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.day-row-t b { font-size: 1.0625rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--day-ink); }
+.day-row-t span { font-size: 0.8125rem; color: var(--muted); }
+.day-row-t span.ok { color: var(--good); }
+.chev { color: var(--muted); font-size: 1.375rem; line-height: 1; transition: transform .15s; }
+.chev.open { display: inline-block; transform: rotate(90deg); margin-right: 0.375rem; font-size: 1.125rem; }
+.day-c.next { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); background: color-mix(in srgb, var(--bad) 5%, var(--surface)); }
+.day-go { height: 2.5rem; padding: 0 0.875rem; font-size: 0.875rem; flex: none; }
+.day-tog-open { border: 0; background: none; padding: 0; display: inline-flex; align-items: center; text-align: left; cursor: pointer; }

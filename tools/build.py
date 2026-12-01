@@ -34,7 +34,8 @@ for f in ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-
     shutil.copy(os.path.join(ROOT, "assets", f), os.path.join(ROOT, f))
 # Android bierze kolor dolnego paska z manifestu, więc jeden manifest na kolor tła stylu (wspólne "id")
 for fname, color in [("manifest.webmanifest", "#eef1f5"), ("manifest-dark.webmanifest", "#0e1116"),
-                     ("manifest-pomost.webmanifest", "#0a0a0b"), ("manifest-notes.webmanifest", "#f2f3ee")]:
+                     ("manifest-pomost.webmanifest", "#0a0a0b"), ("manifest-brand.webmanifest", "#f4f5f7"),
+                     ("manifest-brand-dark.webmanifest", "#121316")]:
     with open(os.path.join(ROOT, fname), "w", encoding="utf8") as fh:
         json.dump({
             "id": "./", "name": "Storklift", "short_name": "Storklift", "lang": "pl",

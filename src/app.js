@@ -50,12 +50,13 @@
 
   // Wygląd: rozmiar i styl zapisujemy na tym urządzeniu (telefon i komputer mogą mieć inne).
   const SKINS = {
+    brand: { name: "Storklift", desc: "Biało-czerwony jak logo. Jasny lub ciemny jak telefon.", sw: ["#f4f5f7", "#e63946", "#121316", "#ffffff"], fonts: "family=Inter:wght@400;500;600;700;800" },
     calm: { name: "Spokojny", desc: "Jasny lub ciemny jak system, miękkie karty.", sw: ["#eef1f5", "#1d4ed8", "#3d64c9", "#2f8a68"] },
     pomost: { name: "Pomost", desc: "Czerń pomostu, ostre krawędzie, kolory talerzy.", sw: ["#0a0a0b", "#ffd31a", "#e8352d", "#2563ff"], fonts: "family=Big+Shoulders+Display:wght@600;700;800&family=Archivo:wght@400;500;600;700" },
-    notes: { name: "Notes", desc: "Zeszyt w kratkę, długopis i zakreślacz.", sw: ["#f2f3ee", "#1d3ec2", "#ffe14d", "#c4302a"], fonts: "family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@500;600" },
   };
   const SIZES = [{ v: 0.875, name: "Mały" }, { v: 1, name: "Standard" }, { v: 1.15, name: "Duży" }, { v: 1.3, name: "Bardzo duży" }];
-  const look = (() => { try { return { scale: 1, skin: "calm", ...JSON.parse(localStorage.getItem("trening-look") || "{}") }; } catch { return { scale: 1, skin: "calm" }; } })();
+  // domyślny styl: Storklift (marka); dawny „Notes” zastąpiony przez Storklift (01.12.2026)
+  const look = (() => { let l; try { l = { scale: 1, skin: "brand", ...JSON.parse(localStorage.getItem("trening-look") || "{}") }; } catch { l = { scale: 1, skin: "brand" }; } if (!SKINS[l.skin]) l.skin = "brand"; return l; })();
   function applyLook() {
     const root = document.documentElement;
     root.style.fontSize = 16 * (look.scale || 1) + "px";
@@ -82,7 +83,7 @@
       // wersja instalowana: manifest w kolorze stylu (z niego Android bierze kolor dolnego paska)
       const ml = document.head.querySelector('link[rel="manifest"]');
       if (ml) {
-        const map = { "#0a0a0b": "manifest-pomost.webmanifest", "#0e1116": "manifest-dark.webmanifest", "#f2f3ee": "manifest-notes.webmanifest" };
+        const map = { "#0a0a0b": "manifest-pomost.webmanifest", "#0e1116": "manifest-dark.webmanifest", "#f4f5f7": "manifest-brand.webmanifest", "#121316": "manifest-brand-dark.webmanifest" };
         const want = map[bg.toLowerCase()] || "manifest.webmanifest";
         if (!ml.getAttribute("href").endsWith(want)) ml.setAttribute("href", want);
       }
@@ -664,7 +665,9 @@
         <button class="chip ghost" data-act="addWeek" aria-label="Dodaj tydzień">+ tydzień</button>
         <button class="chip ghost" data-act="weekMenu" aria-label="Opcje tygodnia">⋯</button>
       </div></div>`;
-    const days = w ? w.days.map((d, di) => viewDay(b, ui.wi, d, di)).join("") : "";
+    // dni domyślnie zwinięte do jednej linii, rozwijane dotknięciem (decyzja Pawła 01.12.2026); stan tylko na czas otwarcia aplikacji
+    const nx = nextDay();
+    const days = w ? w.days.map((d, di) => (openDays.has(d.id) ? viewDay(b, ui.wi, d, di, true) : viewDayRow(b, ui.wi, d, di, nx))).join("") : "";
     const empty = !w || !w.days.length ? `<div class="card empty"><div class="big">Pusty tydzień</div><button class="btn primary" data-act="addDay">Dodaj dzień</button></div>` : "";
     return top + `<div class="stack">${backupBanner()}${days}${empty}${w ? musclesCard(w) : ""}
       <div class="links-row"><button class="btn" data-act="tab" data-tab="exercises">Ćwiczenia</button><button class="btn" data-act="plans">Moje treningi</button><button class="btn" data-act="startPlan">+ Gotowy plan</button></div></div>`;
@@ -1088,7 +1091,20 @@
       <div class="label">Po pozostałych ćwiczeniach</div><div class="chips">${chips(REST_ACC, false)}</div>${notify}</div>`;
   }
 
-  function viewDay(b, wi, d, di) {
+  const openDays = new Set();
+  function viewDayRow(b, wi, d, di, nx) {
+    const total = d.entries.length, done = d.entries.filter((e) => e.log).length;
+    const wipN = d.entries.reduce((n, e) => n + (!e.log && e.wip && e.wip.sets ? 1 : 0), 0);
+    const st = !total ? "brak ćwiczeń" : done === total ? "zrobiony" : done || wipN ? `${done}/${total} ćwiczeń` : `${total} ${plural(total, "ćwiczenie", "ćwiczenia", "ćwiczeń")}`;
+    const when = d.date === today() ? "dziś" : fmtDate(d.date);
+    const isNext = !WK && nx && nx.b.id === b.id && nx.wi === wi && nx.di === di;
+    return `<section class="day day-c ${dayClass(di)}${isNext ? " next" : ""}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
+      <div class="day-row"><button class="day-tog" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="false">
+        <span class="day-row-t"><b>${esc(d.name)}</b><span class="${total && done === total ? "ok" : ""}">${esc(st)}${when ? " · " + esc(when) : ""}</span></span><span class="chev" aria-hidden="true">›</span></button>
+        ${isNext ? `<button class="btn primary day-go" data-act="wkGo" ${refAttr(b, wi, di)}>Zacznij</button>` : ""}</div>
+    </section>`;
+  }
+  function viewDay(b, wi, d, di, collapsible) {
     const total = d.entries.length, done = d.entries.filter((e) => e.log).length;
     const groups = [];
     d.entries.forEach((e, ei) => {
@@ -1103,7 +1119,7 @@
       return `<div class="exg"><div class="exg-name">${esc(exName(g.exId))}${fam}</div>${rows}</div>`;
     }).join("");
     return `<section class="day ${dayClass(di)}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
-      <div class="day-head"><span class="day-title">${esc(d.name)}</span><span class="day-date">${esc(fmtDate(d.date))}</span>
+      <div class="day-head">${collapsible ? `<button class="day-title day-tog-open" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="true"><span class="chev open" aria-hidden="true">›</span>${esc(d.name)}</button>` : `<span class="day-title">${esc(d.name)}</span>`}<span class="day-date">${esc(fmtDate(d.date))}</span>
         <span class="day-count">${done}/${total}</span>
         <button class="icon-btn" data-act="dayMenu" ${refAttr(b, wi, di)} aria-label="Opcje dnia">⋯</button></div>
       ${body || `<div class="exg"><p class="muted small">Brak ćwiczeń w tym dniu.</p></div>`}
@@ -3110,6 +3126,7 @@
       try { await vidDel(id); toast("Usunięto nagranie."); } catch { toast("Nie udało się usunąć nagrania."); }
       closeSheet();
     },
+    dayToggle(el) { const id = el.dataset.d; if (openDays.has(id)) openDays.delete(id); else openDays.add(id); render(); },
     restPill() {
       const left = restLeft();
       if (left != null && left <= 0) { WK.rest = null; wkSave(); restArm(); render(); return; }

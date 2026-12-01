@@ -8,10 +8,11 @@
 (function () {
   var f = "manifest.webmanifest";
   try {
-    var skin = (JSON.parse(localStorage.getItem("trening-look") || "{}").skin) || "calm";
+    var skin = (JSON.parse(localStorage.getItem("trening-look") || "{}").skin) || "brand";
+    var dark = matchMedia("(prefers-color-scheme: dark)").matches;
     if (skin === "pomost") f = "manifest-pomost.webmanifest";
-    else if (skin === "notes") f = "manifest-notes.webmanifest";
-    else if (matchMedia("(prefers-color-scheme: dark)").matches) f = "manifest-dark.webmanifest";
+    else if (skin !== "calm") f = dark ? "manifest-brand-dark.webmanifest" : "manifest-brand.webmanifest";
+    else if (dark) f = "manifest-dark.webmanifest";
   } catch (e) {}
   var l = document.createElement("link"); l.rel = "manifest"; l.href = f; document.head.appendChild(l);
 })();
