@@ -669,7 +669,7 @@
     const nx = nextDay();
     const days = w ? w.days.map((d, di) => (openDays.has(d.id) ? viewDay(b, ui.wi, d, di, true) : viewDayRow(b, ui.wi, d, di, nx))).join("") : "";
     const empty = !w || !w.days.length ? `<div class="card empty"><div class="big">Pusty tydzień</div><button class="btn primary" data-act="addDay">Dodaj dzień</button></div>` : "";
-    return top + `<div class="stack">${backupBanner()}${days}${empty}${w ? musclesCard(w) : ""}
+    return top + `<div class="stack">${days}${empty}${w ? musclesCard(w) : ""}
       <div class="links-row"><button class="btn" data-act="tab" data-tab="exercises">Ćwiczenia</button><button class="btn" data-act="plans">Moje treningi</button><button class="btn" data-act="startPlan">+ Gotowy plan</button></div></div>`;
   }
 
@@ -1411,16 +1411,16 @@
     const sizes = SIZES.map((z) => `<button data-act="lookScale" data-v="${z.v}" aria-pressed="${look.scale === z.v}"><span class="size-sample"><span style="font-size:${0.8 * z.v}rem">A</span><span style="font-size:${1.1 * z.v}rem">a</span></span>${z.name}</button>`).join("");
     const skins = Object.entries(SKINS).map(([id, k]) => `<button class="look-opt" data-act="lookSkin" data-v="${id}" aria-pressed="${look.skin === id}">
       <span class="swatch">${k.sw.map((c) => `<i style="background:${c}"></i>`).join("")}</span><span><b>${k.name}</b><span>${k.desc}</span></span></button>`).join("");
-    return `<div class="stack">
-      <h2 class="h2">Profil i ustawienia</h2>
-      ${acctCard()}
-      <div class="card" style="display:grid;gap:10px"><div class="label">Widok</div>
+    // Profil (makieta „Hybryda”, 01.12.2026): nagłówek z imieniem i celem, krótka lista, ustawienia na podstronach
+    const P = {
+      acct: () => acctCard(),
+      view: () => `      <div class="card" style="display:grid;gap:10px"><div class="label">Widok</div>
         <div class="seg" role="group" aria-label="Widok aplikacji"><button data-act="uiMode" data-v="simple" aria-pressed="${!adv()}">Prosty</button><button data-act="uiMode" data-v="advanced" aria-pressed="${adv()}">Zaawansowany</button></div>
         <p class="small muted" style="margin:0">${adv() ? "Wszystkie narzędzia: % Training maxa, % e1RM, serie z top seta, progresje, Training max, eksport do arkusza i dla AI, ustawienia obliczeń." : "Plan, zapis wyników z podpowiedzią ciężaru i postęp. Plany na RPE i kilogramach. Narzędzia dla zaawansowanych (Training max, procenty, progresje, eksporty) włączysz w widoku zaawansowanym."}</p></div>
       <div class="card" style="display:grid;gap:12px"><div class="label">Wygląd na tym urządzeniu</div>
         <div class="field"><span>Rozmiar interfejsu</span><div class="seg seg-size" role="group" aria-label="Rozmiar interfejsu">${sizes}</div></div>
-        <div class="field"><span>Styl</span><div class="look-grid">${skins}</div></div></div>
-      <div class="card" style="display:grid;gap:8px"><div class="label">Zapis</div>${syncBadge()}
+        <div class="field"><span>Styl</span><div class="look-grid">${skins}</div></div></div>`,
+      save: () => `      <div class="card" style="display:grid;gap:8px"><div class="label">Zapis</div>${syncBadge()}
         <label class="check"><input type="checkbox" data-change="settingBool" data-key="perSet" ${s.perSet ? "checked" : ""}> Zapisuj każdą serię osobno (ćwiczenia z kilkoma seriami)</label>
         <p class="small muted" style="margin:0">Domyślnie zapisujesz tylko ostatnią serię — to wystarcza do e1RM i sugestii. Włącz, jeśli chcesz mieć w dzienniku każdą serię z ciężarem, powtórzeniami i RPE.</p>
         <p class="small muted" style="margin:0">${Store.mode === "cloud" ? "Dane są na Twoim koncie Claude, więc to samo zobaczysz na telefonie i na komputerze. Kopia na tym urządzeniu pozwala otworzyć aplikację od razu." : Acct.on() ? "Dane są na Twoim koncie i w tym telefonie. Aplikacja działa też bez internetu: zmiany wyśle, gdy wróci połączenie." : "Ta przeglądarka trzyma dane tylko u siebie. Zrób kopię zapasową albo zaloguj się, zanim wyczyścisz dane przeglądarki."}</p></div>
@@ -1436,8 +1436,11 @@
         </div>
         ${CALC_KEYS.some((k) => S.settings[k] !== E.DEFAULT_SETTINGS[k]) ? `<div class="btn-row"><button class="btn" data-act="resetCalc">Przywróć domyślne</button></div>
         <p class="small muted" style="margin:-4px 0 0">Domyślnie: krok ${F(E.DEFAULT_SETTINGS.step, 2)} kg, gryf ${E.DEFAULT_SETTINGS.bar} kg, e1RM od RPE ${F(E.DEFAULT_SETTINGS.minRpe)} i do ${E.DEFAULT_SETTINGS.maxReps} powt., średnia z ${E.DEFAULT_SETTINGS.sessions} sesji, próg skoku ${F(E.DEFAULT_SETTINGS.jump * 100)}%, ostrzeżenie RPE +${F(E.DEFAULT_SETTINGS.overshoot)}.</p>` : `<p class="small muted" style="margin:0">Ustawienia domyślne.</p>`}
-      </div>
-      <div class="card" style="display:grid;gap:12px"><div class="label">Eksport</div>
+      </div>` : ""}`,
+      data: () => `      <div class="card" style="display:grid;gap:10px"><div class="label">Kopia zapasowa</div>
+        <p class="small muted" style="margin:0">Plik JSON z całym planem, wynikami i ćwiczeniami. Przyda się też przy przenosinach do przyszłej aplikacji na telefon.</p>
+        <div class="btn-row"><button class="btn" data-act="exportJson">Pobierz kopię</button><button class="btn" data-act="importJson">Wczytaj kopię</button></div></div>
+${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="label">Eksport</div>
         ${S.plans.length > 1 ? `<label class="field"><span>Trening</span><select class="input" id="tx-plan">${S.plans.map((x) => `<option value="${esc(x.id)}" ${x.id === ui.planId ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
         <div class="field"><span>Arkusz kalkulacyjny (XLSX)</span>
           <span class="small muted">Cały plan z wynikami: zakładka TM i osobna zakładka na każdy blok. Otwiera się w Excelu, Google Sheets i LibreOffice.</span>
@@ -1446,11 +1449,8 @@
         <div class="field"><span>Plik dla czatu z AI</span>
           <span class="small muted">Plan i wyniki jako tekst z tabelami (Markdown), który czatbot czyta bez problemu. Wklej go i zadaj własne pytanie.</span>
           <label class="check"><input type="checkbox" id="tx-future"> Dołącz wszystkie przyszłe tygodnie (sam plan)</label>
-          <div class="btn-row"><button class="btn" data-act="exportTrainer" data-v="copy">Kopiuj tekst</button><button class="btn" data-act="exportTrainer" data-v="file">Pobierz plik</button></div></div></div>` : ""}
-      <div class="card" style="display:grid;gap:10px"><div class="label">Kopia zapasowa</div>
-        <p class="small muted" style="margin:0">Plik JSON z całym planem, wynikami i ćwiczeniami. Przyda się też przy przenosinach do przyszłej aplikacji na telefon.</p>
-        <div class="btn-row"><button class="btn" data-act="exportJson">Pobierz kopię</button><button class="btn" data-act="importJson">Wczytaj kopię</button></div></div>
-      <div class="card" style="display:grid;gap:10px"><div class="label">O aplikacji</div>
+          <div class="btn-row"><button class="btn" data-act="exportTrainer" data-v="copy">Kopiuj tekst</button><button class="btn" data-act="exportTrainer" data-v="file">Pobierz plik</button></div></div></div>` : ""}`,
+      about: () => `      <div class="card" style="display:grid;gap:10px"><div class="label">O aplikacji</div>
         <p class="small" style="margin:0"><b>Storklift</b> — dziennik treningu siłowego dla trójboistów: prowadzisz plan od trenera (RPE, % Training maxa, serie z top seta), a aplikacja podpowiada ciężary i liczy e1RM.</p>
         <p class="small muted" style="margin:0">${Store.mode === "cloud" ? "W tej wersji dane są na Twoim koncie Claude." : Acct.on() ? "Dane są w tym telefonie i na Twoim koncie (serwer Supabase w UE). Widzisz je tylko Ty." : "Bez logowania Twoje dane nie opuszczają tego urządzenia, dlatego rób kopie zapasowe albo załóż konto."} Aplikacja nie zastępuje trenera ani lekarza — ciężary to podpowiedzi, a decyzja na treningu należy do Ciebie.</p>
         <p class="small muted" style="margin:0">Wersja ${esc(APP_VERSION)}</p>
@@ -1465,7 +1465,32 @@
           <li>Sugestia zamraża się w chwili zapisu wyniku, więc późniejsze treningi nie zmieniają przeszłości.</li>
           <li><b>Double progression</b>: gdy ostatnia seria dojdzie do górnej granicy powtórzeń przy RPE nie wyższym niż zadane, następny tydzień dostaje +krok kg. W przeciwnym razie ciężar zostaje.</li>
           <li><b>Liniowa</b>: +krok kg, gdy zrobisz zadane powtórzenia przy RPE w normie.</li>
-        </ul></details></div>
+        </ul></details></div>`,
+    };
+    const SUB = { acct: "Konto i synchronizacja", view: "Widok i wygląd", save: "Zapis i obliczenia", data: "Kopia, eksport, import", about: "O aplikacji i zgłoszenia" };
+    if (ui.sub && SUB[ui.sub]) return `<div class="stack prof-sub"><button class="back-link" data-act="profSub" data-v="">‹ Profil</button><h2 class="h2">${SUB[ui.sub]}</h2>${P[ui.sub]()}</div>`;
+    ui.sub = null;
+    const name = (s.name || "").trim(), goal = (s.goal || "").trim();
+    const row = (act, v, t, sub) => `<button class="prof-row" data-act="${act}" data-v="${v}"><span><span class="t">${t}</span>${sub ? `<span class="s">${sub}</span>` : ""}</span><span class="chev" aria-hidden="true">›</span></button>`;
+    const acctSub = Acct.on && Acct.on() ? esc((Acct.sess && Acct.sess.user && Acct.sess.user.email) || "zalogowany") : "bez konta: dane tylko w tym telefonie";
+    return `<div class="stack prof">
+      <button class="prof-head" data-act="profEdit"><span class="avatar" aria-hidden="true">${esc((name || "?").charAt(0).toUpperCase())}</span>
+        <span class="prof-who"><b>${name ? esc(name) : "Twój profil"}</b><span>${goal ? "cel: " + esc(goal) : "Dodaj imię i cel treningowy"}</span></span><span class="chev" aria-hidden="true">›</span></button>
+      ${backupBanner()}
+      <div class="card prof-list">
+        ${row("profEdit", "", "Cel treningowy", goal ? esc(goal) : "np. przysiad 160 kg")}
+        ${adv() ? row("tab", "exercises", "Maksy i Training max", "przy ćwiczeniach") : ""}
+        ${row("tab", "exercises", "Ćwiczenia", "biblioteka i Twoje ćwiczenia")}
+        ${row("soon", "Znajomi", "Znajomi", "wkrótce w Gnieździe")}
+      </div>
+      <div class="label">Ustawienia</div>
+      <div class="card prof-list">
+        ${acctCard() ? row("profSub", "acct", "Konto i synchronizacja", acctSub) : ""}
+        ${row("profSub", "view", "Widok i wygląd", (adv() ? "zaawansowany" : "prosty") + " · " + esc((SKINS[look.skin] || {}).name || ""))}
+        ${row("profSub", "save", "Zapis i obliczenia", s.perSet ? "każda seria osobno" : "zapis ostatniej serii")}
+        ${row("profSub", "data", "Kopia, eksport, import", "")}
+        ${row("profSub", "about", "O aplikacji i zgłoszenia", "wersja " + esc(APP_VERSION))}
+      </div>
     </div>`;
   }
 
@@ -3096,7 +3121,20 @@
 
   // ---------------------------------------------------------------- zdarzenia
   const actions = {
-    tab(el) { ui.tab = el.dataset.tab; closeSheet(true); render(); window.scrollTo(0, 0); },
+    tab(el) { ui.tab = el.dataset.tab || el.dataset.v; ui.sub = null; closeSheet(true); render(); window.scrollTo(0, 0); },
+    profSub(el) { ui.sub = el.dataset.v || null; render(); window.scrollTo(0, 0); },
+    soon(el) { toast(`${el.dataset.v}: wkrótce.`); },
+    profEdit() {
+      const s = S.settings;
+      openSheet(`<div><h3>Twój profil</h3><div class="sub">Imię i cel widać tylko u Ciebie.</div></div>
+        <label class="field"><span>Imię</span><input class="input" id="p-name" maxlength="40" value="${esc(s.name || "")}" placeholder="np. Paweł"></label>
+        <label class="field"><span>Cel treningowy</span><input class="input" id="p-goal" maxlength="80" value="${esc(s.goal || "")}" placeholder="np. przysiad 160 kg"></label>
+        <div class="btn-row"><button class="btn primary" data-act="profSave">Zapisz</button></div>`);
+    },
+    profSave() {
+      S.settings.name = ($("#p-name").value || "").trim() || null; S.settings.goal = ($("#p-goal").value || "").trim() || null;
+      Store.touchMeta(); closeSheet(); toast("Zapisano profil.");
+    },
     homeGo(el) {
       const nx = nextDay(); if (!nx) { ui.tab = "train"; render(); return; }
       wkStart(nx.b, nx.wi, nx.di);
@@ -3563,6 +3601,7 @@
         if (WK.view !== "plan") { WK.view = "plan"; wkSave(); render(); window.scrollTo(0, 0); } else wkAskFinish(true);
         return;
       }
+      if (ui.tab === "more" && ui.sub) { ui.sub = null; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
       if (ui.tab === "summary") { ui.summary = null; ui.tab = "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
       if (ui.tab !== "home" && plan()) { ui.tab = ui.tab === "exercises" ? "train" : "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
       if (!armed) {
