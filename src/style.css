@@ -502,7 +502,10 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 .home-s { font-size: 0.875rem; color: #c9ccd2; }
 .home-go { min-height: 3.25rem; font-size: 1rem; font-weight: 800; }
 .home-week, .home-nest { display: grid; gap: 0.625rem; }
-.home-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.home-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.home-e1rm { display: grid; align-content: start; text-align: left; border: 0; background: none; padding: 0; color: inherit; font: inherit; }
+.home-e1rm.up b { color: var(--good); }
+.home-e1rm.down b { color: var(--bad); }
 .home-stats div { display: grid; }
 .home-stats b { font-size: 1.375rem; font-weight: 800; }
 .home-stats span { font-size: 0.8125rem; color: var(--muted); }

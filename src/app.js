@@ -689,6 +689,27 @@
     }
     return null;
   }
+  // zmiana e1RM w tygodniu (01.12.2026, makieta): ćwiczenia z wynikiem w tym tygodniu, najpierw boje startowe;
+  // e1RM po tygodniu minus e1RM sprzed tygodnia; jedno ćwiczenie = jego zmiana, kilka = suma
+  function weekE1rmChange(w) {
+    const dates = w.days.map((d) => d.date).filter(Boolean).sort();
+    if (!dates.length) return null;
+    const start = dates[0], after = E.addDays(dates[dates.length - 1], 1);
+    const ids = new Set();
+    for (const d of w.days) for (const e of d.entries) if (e.log && !(S.exercises[e.exId] || {}).bw) ids.add(e.exId);
+    const all = [...ids].map((id) => {
+      const a = E.currentE1rm(S, id, start), z = E.currentE1rm(S, id, after);
+      if (!a || !z || a.low || z.low || z.manual || !(z.lastDate >= start)) return null;
+      return { id, d: z.value - a.value };
+    }).filter(Boolean);
+    const comp = all.filter((x) => (S.exercises[x.id] || {}).comp);
+    const use = comp.length ? comp : all;
+    if (!use.length) return null;
+    const sum = use.reduce((n, x) => n + x.d, 0);
+    const one = use.length === 1 ? S.exercises[use[0].id] || {} : null;
+    const label = one ? (one.comp && FAMILY[one.family] ? FAMILY[one.family].toLowerCase() : exName(use[0].id)) : comp.length ? `${use.length} ${plural(use.length, "bój", "boje", "bojów")}` : `${use.length} ${plural(use.length, "ćwiczenie", "ćwiczenia", "ćwiczeń")}`;
+    return { sum, label };
+  }
   function viewHome() {
     if (!plan()) return viewTrain();
     const p = plan(), nx = nextDay(), t = today();
@@ -717,8 +738,12 @@
       const daysDone = w.days.filter((d) => d.entries.length && d.entries.every((e) => e.log)).length;
       let sets = 0, setsPlan = 0;
       for (const d of w.days) for (const e of d.entries) { const n = planSets(e); setsPlan += n; if (e.log) sets += n; }
+      const ch = weekE1rmChange(w);
+      const chTxt = ch ? `${ch.sum >= 0 ? "+" : "−"}${F(Math.abs(ch.sum), 1)}` : "–";
+      const chCls = ch ? (ch.sum > 0 ? "up" : ch.sum < 0 ? "down" : "") : "";
       week = `<div class="card home-week"><div class="label">Ten tydzień · ${esc(b.name)}, tydzień ${b.weeks.indexOf(w) + 1}</div>
-        <div class="home-stats"><div><b>${daysDone}/${w.days.length}</b><span>treningi</span></div><div><b>${sets}</b><span>z ${setsPlan} serii</span></div></div></div>`;
+        <div class="home-stats"><div><b>${daysDone}/${w.days.length}</b><span>treningi</span></div><div><b>${sets}</b><span>z ${setsPlan} serii</span></div>
+          <button class="home-e1rm ${chCls}" data-act="tab" data-v="progress" aria-label="Zmiana e1RM w tym tygodniu: ${chTxt} kg. Otwórz Postęp"><b>${chTxt}</b><span>kg e1RM${ch ? ` · ${esc(ch.label)}` : ""}</span></button></div></div>`;
     }
     const nest = `<div class="card home-nest"><div class="label">Gniazdo · wkrótce</div>
       <p class="small muted" style="margin:0">Tu pojawią się znajomi, czat z trenerem i plany od innych osób. Na razie: gotowe plany.</p>
