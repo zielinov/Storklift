@@ -671,7 +671,10 @@
     const nx = nextDay();
     const days = w ? w.days.map((d, di) => (openDays.has(d.id) ? viewDay(b, ui.wi, d, di, true) : viewDayRow(b, ui.wi, d, di, nx))).join("") : "";
     const empty = !w || !w.days.length ? `<div class="card empty"><div class="big">Pusty tydzień</div><button class="btn primary" data-act="addDay">Dodaj dzień</button></div>` : "";
-    return top + `<div class="stack">${days}${empty}
+    // pasek tygodnia (widok A, wybór Pawła 02.12.2026): ile dni tygodnia zrobionych
+    const wDone = w ? w.days.filter((d) => d.entries.length && d.entries.every((e) => e.log)).length : 0;
+    const wbar = w && w.days.length ? `<div class="wk-prog"><div class="wk-prog-t"><span>Tydzień ${ui.wi + 1}</span><span><b>${wDone}</b> z ${w.days.length} ${plural(w.days.length, "treningu", "treningów", "treningów")}</span></div><div class="wk-prog-bar"><i style="width:${Math.round(wDone / w.days.length * 100)}%"></i></div></div>` : "";
+    return top + `<div class="stack">${wbar}${days}${empty}
       <div class="links-row"><button class="btn" data-act="plans">Moje treningi i gotowe plany</button></div></div>`;
   }
 
@@ -1154,6 +1157,7 @@
   // Koniec przerwy zapamiętany jako godzina (WK.rest.end), więc liczy dobrze także po wyjściu z aplikacji i powrocie.
   // Domyślne czasy osobno dla bojów głównych (ćwiczenia startowe / T1 / main) i pozostałych; ostatni wybór zostaje w ustawieniach.
   // ta sama ikona zegara co „Minutnik” w dolnym pasku
+  const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const CLOCK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>`;
   const REST_MAIN = [90, 120, 180, 240, 300], REST_ACC = [45, 60, 90, 120, 180];
   const restDef = (main) => Number(main ? S.settings.restMain : S.settings.restAcc) || (main ? 180 : 90);
@@ -1278,7 +1282,7 @@
     const isNext = !WK && nx && nx.b.id === b.id && nx.wi === wi && nx.di === di;
     return `<section class="day day-c ${dayClass(di)}${isNext ? " next" : ""}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
       <div class="day-row"><button class="day-tog" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="false">
-        <span class="day-row-t"><b>${esc(d.name)}</b><span class="${total && done === total ? "ok" : ""}">${esc(st)}${when ? " · " + esc(when) : ""}</span></span><span class="chev" aria-hidden="true">›</span></button>
+        <span class="day-st${total && done === total ? " ok" : isNext ? " nx" : ""}" aria-hidden="true">${CHECK_ICON}</span><span class="day-row-t"><b>${esc(d.name)}</b><span class="${total && done === total ? "ok" : ""}">${esc(st)}${when ? " · " + esc(when) : ""}</span></span><span class="chev" aria-hidden="true">›</span></button>
         ${isNext ? `<button class="btn primary day-go" data-act="wkGo" ${refAttr(b, wi, di)}>Zacznij</button>` : ""}</div>
     </section>`;
   }
@@ -1297,7 +1301,7 @@
       return `<div class="exg"><div class="exg-name">${esc(exName(g.exId))}${fam}</div>${rows}</div>`;
     }).join("");
     return `<section class="day ${dayClass(di)}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
-      <div class="day-head">${collapsible ? `<button class="day-title day-tog-open" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="true"><span class="chev open" aria-hidden="true">›</span>${esc(d.name)}</button>` : `<span class="day-title">${esc(d.name)}</span>`}<span class="day-date">${esc(fmtDate(d.date))}</span>
+      <div class="day-head">${total && done === total ? `<span class="day-st ok" aria-label="zrobiony">${CHECK_ICON}</span>` : ""}${collapsible ? `<button class="day-title day-tog-open" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="true"><span class="chev open" aria-hidden="true">›</span>${esc(d.name)}</button>` : `<span class="day-title">${esc(d.name)}</span>`}<span class="day-date">${esc(fmtDate(d.date))}</span>
         <span class="day-count">${done}/${total}</span>
         <button class="icon-btn" data-act="dayMenu" ${refAttr(b, wi, di)} aria-label="Opcje dnia">⋯</button></div>
       ${body || `<div class="exg"><p class="muted small">Brak ćwiczeń w tym dniu.</p></div>`}
@@ -1318,7 +1322,7 @@
       if (e.log.reps != null) parts.push(`${e.log.reps} powt.`);
       if (Array.isArray(e.log.sets) && e.log.sets.length > 1) parts.push(`${e.log.sets.length} serie`);
       const ev = E.evaluate(S, e) || {};
-      let pill = `<span class="pill good">✓ zrobione</span>`;
+      let pill = `<span class="pill good done-pill">✓ zrobione</span>`;
       if (e.skip) pill = `<span class="pill info">✓ poza e1RM</span>`;
       else if (flags.has(e.id)) pill = `<span class="pill bad">! skok e1RM +${Math.round(flags.get(e.id).change * 100)}%</span>`;
       else if (ev.over) pill = `<span class="pill warn">RPE +${F(ev.over)} ponad plan</span>`;

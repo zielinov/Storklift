@@ -393,7 +393,7 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 }
 @media (prefers-color-scheme: dark) {
   :root[data-skin="brand"]:not([data-theme="light"]) {
-    --bg: #121316; --surface: #1B1D22; --surface-2: #23262D; --ink: #F8F9FA; --ink-2: #C9CCD2; --muted: #9A9FA8; --line: #2E3138;
+    --bg: #0A0A0C; --surface: #121316; --surface-2: #1B1D22; --ink: #F8F9FA; --ink-2: #C9CCD2; --muted: #9A9FA8; --line: #23252B;
     --accent: #FF6B76; --accent-ink: #FFFFFF; --accent-soft: #3A1A1E;
     --good: #57C98B; --good-soft: #15301F; --warn: #EAA94A; --warn-soft: #34260F; --bad: #FF6B76; --bad-soft: #3A1A1E;
     --shadow: 0 10px 30px rgba(0, 0, 0, .5);
@@ -403,7 +403,7 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
   }
 }
 :root[data-skin="brand"][data-theme="dark"] {
-  --bg: #121316; --surface: #1B1D22; --surface-2: #23262D; --ink: #F8F9FA; --ink-2: #C9CCD2; --muted: #9A9FA8; --line: #2E3138;
+  --bg: #0A0A0C; --surface: #121316; --surface-2: #1B1D22; --ink: #F8F9FA; --ink-2: #C9CCD2; --muted: #9A9FA8; --line: #23252B;
   --accent: #FF6B76; --accent-soft: #3A1A1E; --bad: #FF6B76; --bad-soft: #3A1A1E;
   --d1: #6B6F78; --d2: #6B6F78; --d3: #6B6F78; --d4: #6B6F78; --d5: #6B6F78; --d6: #6B6F78; --d7: #6B6F78;
   --d1-ink: #F8F9FA; --d2-ink: #F8F9FA; --d3-ink: #F8F9FA; --d4-ink: #F8F9FA; --d5-ink: #F8F9FA; --d6-ink: #F8F9FA; --d7-ink: #F8F9FA;
@@ -652,7 +652,7 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 :root[data-skin="brand"] .tabbar .tab[aria-current="page"]::after { content: ""; position: absolute; top: 0.25rem; left: 50%; width: 1.25rem; height: 0.1875rem; margin-left: -0.625rem; border-radius: 1rem; background: #E63946; }
 :root[data-skin="brand"] .tabbar-wk .tab[aria-current="page"]::after { display: none; }
 :root[data-skin="brand"] .label { color: var(--muted); }
-:root[data-skin="brand"] .chip[aria-pressed="true"] { background: #121316; border-color: #121316; color: #F8F9FA; box-shadow: inset 0 -3px 0 #E63946; }
+:root[data-skin="brand"] .chip[aria-pressed="true"] { background: #E63946; border-color: #E63946; color: #FFFFFF; font-weight: 800; }
 /* podpowiedzi ćwiczeń w edycji planu */
 .sugg { display: grid; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
 .sugg:empty { display: none; }
@@ -697,3 +697,31 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .rpe-miss-a { display: flex; gap: 0.375rem; flex: none; }
 .mini-btn { height: 2rem; padding: 0 0.625rem; border-radius: var(--r-pill); border: 1px solid color-mix(in srgb, currentColor 35%, transparent); background: var(--surface); color: inherit; font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
 .banner .rpe-all { justify-self: start; color: inherit; font-size: 0.875rem; text-decoration: underline; }
+
+/* Trening — widok A „Czerń i czerwień” (wybór Pawła 02.12.2026, makieta „Storklift — Trening, kolory”):
+   pasek tygodnia, kółka stanu dnia, czerwony ptaszek zamiast zielonego „zrobione”, wybrany tydzień czerwony */
+.wk-prog { display: grid; gap: 0.375rem; }
+.wk-prog-t { display: flex; justify-content: space-between; font-size: 0.8125rem; color: var(--muted); }
+.wk-prog-t b { color: var(--ink); }
+.wk-prog-bar { height: 0.25rem; border-radius: 1rem; background: var(--line); overflow: hidden; }
+.wk-prog-bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.day-st { display: none; }
+:root[data-skin="brand"] .wk-prog-bar i { background: #E63946; }
+:root[data-skin="brand"] .chip .dot { background: #E63946; }
+:root[data-skin="brand"] .chip[aria-pressed="true"] .dot { background: #FFFFFF; }
+:root[data-skin="brand"] .day-st { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 2px solid var(--line); box-sizing: border-box; flex: none; color: transparent; }
+:root[data-skin="brand"] .day-st svg { width: 1rem; height: 1rem; }
+:root[data-skin="brand"] .day-st.ok { background: #E63946; border-color: #E63946; color: #FFFFFF; }
+:root[data-skin="brand"] .day-st.nx { border-color: #E63946; }
+:root[data-skin="brand"] .day-head .day-st { width: 1.5rem; height: 1.5rem; }
+:root[data-skin="brand"] .day-head .day-st svg { width: 0.875rem; height: 0.875rem; }
+:root[data-skin="brand"] .day-row-t span.ok { color: var(--muted); }
+:root[data-skin="brand"] .day-c { border-radius: var(--r); }
+:root[data-skin="brand"] .day-c.next { border: 1.5px solid #E63946; background: var(--surface); }
+:root[data-skin="brand"] .day-head .day-title { position: relative; padding-bottom: 0.375rem; }
+:root[data-skin="brand"] .day-head .day-title::after { content: ""; position: absolute; left: 0; bottom: 0; width: 1.75rem; height: 0.1875rem; border-radius: 1rem; background: #E63946; }
+:root[data-skin="brand"] .done-pill { display: none; }
+:root[data-skin="brand"] .res:has(.done-pill) .res-kg + .res-sub::before { content: "✓ "; color: var(--accent); font-weight: 800; }
+:root[data-skin="brand"] .s-ok[aria-pressed="true"] { background: #E63946; border-color: #E63946; }
+:root[data-skin="brand"] .setrow.done .input { background: var(--accent-soft); }
+:root[data-skin="brand"] .day-head .day-tog-open::after { left: 1.5rem; }
