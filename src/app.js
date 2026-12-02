@@ -83,7 +83,7 @@
       // wersja instalowana: manifest w kolorze stylu (z niego Android bierze kolor dolnego paska)
       const ml = document.head.querySelector('link[rel="manifest"]');
       if (ml) {
-        const map = { "#0a0a0b": "manifest-pomost.webmanifest", "#0e1116": "manifest-dark.webmanifest", "#f4f5f7": "manifest-brand.webmanifest", "#121316": "manifest-brand-dark.webmanifest" };
+        const map = { "#0a0a0b": "manifest-pomost.webmanifest", "#0e1116": "manifest-dark.webmanifest", "#f4f5f7": "manifest-brand.webmanifest", "#0a0a0c": "manifest-brand-dark.webmanifest" };
         const want = map[bg.toLowerCase()] || "manifest.webmanifest";
         if (!ml.getAttribute("href").endsWith(want)) ml.setAttribute("href", want);
       }
