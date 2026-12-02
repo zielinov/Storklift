@@ -372,6 +372,11 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 :root[data-skin="pomost"] .tab { text-transform: uppercase; letter-spacing: .08em; font-size: 0.6875rem; }
 :root[data-skin="pomost"] .tab[aria-current="page"] { background: transparent; color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
 :root[data-skin="pomost"] .nw-day-head { background: var(--day); color: var(--day-on); }
+/* pastelowe nagłówki dni (prośba Pawła 02.12.2026): jasny odcień koloru dnia, jak nazwa w zwiniętym wierszu, ciemny napis */
+:root[data-skin="pomost"] .day, :root[data-skin="pomost"] .nw-day, :root[data-skin="pomost"] .d3, :root[data-skin="pomost"] .d5 { --day-on: #0a0a0b; }
+:root[data-skin="pomost"] .day-head, :root[data-skin="pomost"] .nw-day-head { background: var(--day-ink); }
+:root[data-skin="pomost"] .exg-name { border-left-color: var(--day-ink); }
+:root[data-skin="pomost"] .day-head .chev { color: var(--day-on); }
 :root[data-skin="pomost"] .nw-name { color: var(--ink); }
 
 /* =====================================================================
