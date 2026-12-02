@@ -23,6 +23,7 @@ entry = {id, exId, sets, reps, type: rpe|pct_e1rm|pct_max|pct_top|kg, value, rpe
 - Zaokrąglanie sugestii zawsze w dół do kroku (jak QUOTIENT w arkuszu trenera).
 - Pojęcia: Rekord = najcięższy single (dowolne RPE); e1RM = średnia z 2 ostatnich wiarygodnych sesji (RPE ≥ 6, ≤ 10 powt.), z wykrywaniem skoków >10%; Training max (TM) = baza do % ustawiana per plan (fallback: TM przy ćwiczeniu).
 - „Nie licz do e1RM” (skip) dla słabych dni; ręczny e1RM puszcza po pierwszym wyniku nowszym niż `after`.
+- Postęp, ostrzeżenie „zapisana seria nie ma RPE” (serie na RPE bez RPE, z listą „Uzupełnij ›”): pod listą przycisk „Ignoruj” (prośba Pawła 02.12.2026, oba widoki) ukrywa wszystkie te wyniki bieżącego ćwiczenia (log.rpeIgn = true); dalej nie liczą się do e1RM, a nowy zapis wyniku zdejmuje znacznik.
 - Seria z dowolnym ciężarem i docelowym RPE wyświetla się jako „@ RPE x”. Bez sugestii z e1RM; w wierszu planu pokazuje się ostatni wynik ćwiczenia („ostatnio 66 kg”). Z progresją liniową/double sugestia liczona na bieżąco z ostatniego wyniku (E.suggest src "prog"), więc działa też w tygodniach utworzonych z góry; ciężar wpisany w planie ma pierwszeństwo.
 - Edycja wpisu: pytanie „Zmienić też w kolejnych tygodniach?” przy zmianie ćwiczenia, serii/powtórzeń, docelowego RPE, progresji lub typu intensywności (to samo miejsce w dniu, bez wpisów z wynikiem). Sama wartość RPE/% nie jest przenoszona (fale planu).
 - Podpowiedź kg z % TM przy seriach na RPE: usunięta (dublowała sugestię z e1RM).

@@ -949,6 +949,8 @@
     VDB.tx(["meta"], "readonly", (t) => t.objectStore("meta").getAll()).then((list) => { vids = (list || []).sort((a, b) => a.at - b.at); render(true); }).catch(() => { });
   }
   const vidsOf = (entryId) => vids.filter((v) => v.entryId === entryId);
+  // wynik bez RPE przy serii na RPE: Postęp prosi o uzupełnienie, chyba że kliknięto „Ignoruj” (log.rpeIgn, prośba Pawła 02.12.2026)
+  const missRpe = (e) => !!(e.log && e.log.rpe == null && Number(e.log.kg) > 0 && (e.type === "rpe" || e.rpe) && !e.log.rpeIgn);
   async function vidAdd(meta, blob) {
     await VDB.tx(["meta", "blob"], "readwrite", (t) => { t.objectStore("meta").put(meta); t.objectStore("blob").put(blob, meta.id); });
     vids.push(meta);
@@ -1411,14 +1413,15 @@
       ${(() => {
         const items = [];
         for (const b of S.blocks) b.weeks.forEach((w, wi) => w.days.forEach((d, di) => d.entries.forEach((e, ei) => {
-          if (e.exId === ui.ex && e.log && e.log.rpe == null && Number(e.log.kg) > 0 && (e.type === "rpe" || e.rpe)) items.push({ b, wi, d, di, ei, e, date: e.log.at || d.date || "" });
+          if (e.exId === ui.ex && missRpe(e)) items.push({ b, wi, d, di, ei, e, date: e.log.at || d.date || "" });
         })));
         if (!items.length) return "";
         items.sort((x, y) => y.date.localeCompare(x.date));
         const multi = S.plans.length > 1;
         const list = items.slice(0, 8).map((x) => `<button class="list-row" data-act="gotoEntry" ${refAttr(x.b, x.wi, x.di, x.ei)}><div><div class="t">${esc(fmtDate(x.date))} · ${F(Number(x.e.log.kg), 2)} kg × ${x.e.log.reps != null ? x.e.log.reps : esc(x.e.reps || "?")}</div><div class="s">${multi ? esc(planName(x.b.planId)) + " · " : ""}${esc(x.b.name)} · T${x.wi + 1} · ${esc(x.d.name)}</div></div><span class="muted">Uzupełnij ›</span></button>`).join("");
         return `<div class="banner warn" style="display:grid;gap:8px"><div>${items.length} ${items.length === 1 ? "zapisana seria nie ma" : "zapisanych serii nie ma"} RPE. Bez RPE nie da się policzyć e1RM, więc te wyniki nie trafiają na wykres ani do sugestii na kolejne tygodnie. Kliknij serię, żeby od razu uzupełnić RPE.</div>
-          <div>${list}</div>${items.length > 8 ? `<div class="small">…i jeszcze ${items.length - 8}.</div>` : ""}</div>`;
+          <div>${list}</div>${items.length > 8 ? `<div class="small">…i jeszcze ${items.length - 8}.</div>` : ""}
+          <button class="btn" data-act="rpeIgnore">Ignoruj${items.length > 1 ? ` (${items.length})` : ""}</button></div>`;
       })()}
       ${flaggedCount ? `<div class="banner bad">Masz ${flaggedCount} ${flaggedCount === 1 ? "wynik oznaczony" : "wyniki oznaczone"} jako skok e1RM powyżej ${Math.round(set.jump * 100)}%. Nie liczą się do bieżącego e1RM, dopóki ich nie potwierdzisz albo kolejna sesja nie pokaże podobnego poziomu.</div>` : ""}
       <div class="card"><div class="label" style="margin-bottom:4px">Sesje</div>${sessHtml || '<p class="muted small">Brak sesji.</p>'}
@@ -3515,6 +3518,12 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     restPerm() { if (LN) { LN.requestPermissions().then(lnRefresh).catch(() => { }); return; } try { Notification.requestPermission().then(() => render()); } catch { } },
     restExact() { if (LN && LN.changeExactNotificationSetting) LN.changeExactNotificationSetting().then(lnRefresh).catch(() => { }); },
     wkFinishYes() { wkFinishNow(); },
+    rpeIgnore() {
+      let n = 0;
+      for (const b of S.blocks) { let t = false; for (const w of b.weeks) for (const d of w.days) for (const e of d.entries) if (e.exId === ui.ex && missRpe(e)) { e.log.rpeIgn = true; t = true; n++; } if (t) Store.touchBlock(b.id); }
+      if (n) toast(n === 1 ? "Ukryte. Ten wynik dalej nie liczy się do e1RM." : `Ukryte (${n}). Te wyniki dalej nie liczą się do e1RM.`);
+      render();
+    },
     wkStay() { closeSheet(); },
     wkDone() { ui.summary = null; ui.tab = "home"; render(); window.scrollTo(0, 0); },
     week(el) { ui.wi = +el.dataset.i; render(); },
