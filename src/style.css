@@ -383,8 +383,8 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
   --accent: #C1121F; --accent-ink: #FFFFFF; --accent-soft: #FDECEE; --brand-red: #E63946;
   --good: #1E7A46; --good-soft: #E2F3E8; --warn: #8A5300; --warn-soft: #FBF0DC; --bad: #C1121F; --bad-soft: #FDECEE;
   --shadow: 0 10px 30px rgba(18, 19, 22, .14);
-  --d1: #A0A4AD; --d2: #A0A4AD; --d3: #A0A4AD; --d4: #A0A4AD; --d5: #A0A4AD; --d6: #A0A4AD; --d7: #A0A4AD;
-  --d1-ink: #121316; --d2-ink: #121316; --d3-ink: #121316; --d4-ink: #121316; --d5-ink: #121316; --d6-ink: #121316; --d7-ink: #121316;
+  --d1: #3D7DD8; --d2: #2F9E6E; --d3: #E0A030; --d4: #8A63D2; --d5: #E36A5C; --d6: #2A9DAA; --d7: #C2588F;
+  --d1-ink: #1F4F9A; --d2-ink: #1B6B49; --d3-ink: #7A5000; --d4-ink: #5B3BA0; --d5-ink: #A23A2E; --d6-ink: #176B74; --d7-ink: #8C2F62;
   --font-display: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-num: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -397,16 +397,16 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
     --accent: #FF6B76; --accent-ink: #FFFFFF; --accent-soft: #3A1A1E;
     --good: #57C98B; --good-soft: #15301F; --warn: #EAA94A; --warn-soft: #34260F; --bad: #FF6B76; --bad-soft: #3A1A1E;
     --shadow: 0 10px 30px rgba(0, 0, 0, .5);
-    --d1: #6B6F78; --d2: #6B6F78; --d3: #6B6F78; --d4: #6B6F78; --d5: #6B6F78; --d6: #6B6F78; --d7: #6B6F78;
-    --d1-ink: #F8F9FA; --d2-ink: #F8F9FA; --d3-ink: #F8F9FA; --d4-ink: #F8F9FA; --d5-ink: #F8F9FA; --d6-ink: #F8F9FA; --d7-ink: #F8F9FA;
+    --d1: #7FA8EA; --d2: #5FC79A; --d3: #EBC06A; --d4: #B49AEB; --d5: #F0968A; --d6: #5CC3CF; --d7: #E28AB5;
+    --d1-ink: #C4D6F7; --d2-ink: #B0E6CC; --d3-ink: #F5DDA8; --d4-ink: #DCCFF8; --d5-ink: #F8C9C2; --d6-ink: #B2E5EA; --d7-ink: #F3C6DB;
     color-scheme: dark;
   }
 }
 :root[data-skin="brand"][data-theme="dark"] {
   --bg: #121316; --surface: #1B1D22; --surface-2: #23262D; --ink: #F8F9FA; --ink-2: #C9CCD2; --muted: #9A9FA8; --line: #2E3138;
   --accent: #FF6B76; --accent-soft: #3A1A1E; --bad: #FF6B76; --bad-soft: #3A1A1E;
-  --d1: #6B6F78; --d2: #6B6F78; --d3: #6B6F78; --d4: #6B6F78; --d5: #6B6F78; --d6: #6B6F78; --d7: #6B6F78;
-  --d1-ink: #F8F9FA; --d2-ink: #F8F9FA; --d3-ink: #F8F9FA; --d4-ink: #F8F9FA; --d5-ink: #F8F9FA; --d6-ink: #F8F9FA; --d7-ink: #F8F9FA;
+  --d1: #7FA8EA; --d2: #5FC79A; --d3: #EBC06A; --d4: #B49AEB; --d5: #F0968A; --d6: #5CC3CF; --d7: #E28AB5;
+  --d1-ink: #C4D6F7; --d2-ink: #B0E6CC; --d3-ink: #F5DDA8; --d4-ink: #DCCFF8; --d5-ink: #F8C9C2; --d6-ink: #B2E5EA; --d7-ink: #F3C6DB;
   color-scheme: dark;
 }
 :root[data-skin="brand"] .num { letter-spacing: 0; }
@@ -418,7 +418,11 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 :root[data-skin="brand"] .sheet h3 { font-size: 1.5rem; }
 :root[data-skin="brand"] .plan-btn { color: var(--muted); letter-spacing: .04em; }
 :root[data-skin="brand"] .day, :root[data-skin="brand"] .nw-day { background: var(--surface); border-color: var(--line); }
-:root[data-skin="brand"] .day-head, :root[data-skin="brand"] .nw-day-head { background: var(--surface); border-bottom-color: var(--line); }
+/* pastelowe nagłówki dni (prośba Pawła 02.12.2026): kolor dnia w nagłówku i w zwiniętym wierszu, ćwiczenia na białym */
+:root[data-skin="brand"] .day-head, :root[data-skin="brand"] .nw-day-head { background: color-mix(in srgb, var(--day) 16%, var(--surface)); border-bottom-color: color-mix(in srgb, var(--day) 28%, var(--line)); }
+:root[data-skin="brand"] .day, :root[data-skin="brand"] .nw-day { border-color: color-mix(in srgb, var(--day) 30%, var(--line)); }
+:root[data-skin="brand"] .day-c { background: color-mix(in srgb, var(--day) 12%, var(--surface)); }
+:root[data-skin="brand"] .day-c.next { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--brand-red, #E63946); }
 :root[data-skin="brand"] .exg { border-bottom-color: var(--line); }
 :root[data-skin="brand"] .entry { border-top-color: var(--line); }
 :root[data-skin="brand"] .exg-name { color: var(--ink); }
