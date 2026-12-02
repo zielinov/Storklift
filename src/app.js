@@ -1418,10 +1418,10 @@
         if (!items.length) return "";
         items.sort((x, y) => y.date.localeCompare(x.date));
         const multi = S.plans.length > 1;
-        const list = items.slice(0, 8).map((x) => `<button class="list-row" data-act="gotoEntry" ${refAttr(x.b, x.wi, x.di, x.ei)}><div><div class="t">${esc(fmtDate(x.date))} · ${F(Number(x.e.log.kg), 2)} kg × ${x.e.log.reps != null ? x.e.log.reps : esc(x.e.reps || "?")}</div><div class="s">${multi ? esc(planName(x.b.planId)) + " · " : ""}${esc(x.b.name)} · T${x.wi + 1} · ${esc(x.d.name)}</div></div><span class="muted">Uzupełnij ›</span></button>`).join("");
+        const list = items.slice(0, 8).map((x) => `<div class="rpe-miss"><button class="rpe-miss-t" data-act="gotoEntry" ${refAttr(x.b, x.wi, x.di, x.ei)}><div class="t">${esc(fmtDate(x.date))} · ${F(Number(x.e.log.kg), 2)} kg × ${x.e.log.reps != null ? x.e.log.reps : esc(x.e.reps || "?")}</div><div class="s">${multi ? esc(planName(x.b.planId)) + " · " : ""}${esc(x.b.name)} · T${x.wi + 1} · ${esc(x.d.name)}</div></button>
+          <span class="rpe-miss-a"><button class="mini-btn" data-act="gotoEntry" ${refAttr(x.b, x.wi, x.di, x.ei)}>Uzupełnij</button><button class="mini-btn" data-act="rpeIgnore" ${refAttr(x.b, x.wi, x.di, x.ei)}>Ignoruj</button></span></div>`).join("");
         return `<div class="banner warn" style="display:grid;gap:8px"><div>${items.length} ${items.length === 1 ? "zapisana seria nie ma" : "zapisanych serii nie ma"} RPE. Bez RPE nie da się policzyć e1RM, więc te wyniki nie trafiają na wykres ani do sugestii na kolejne tygodnie. Kliknij serię, żeby od razu uzupełnić RPE.</div>
-          <div>${list}</div>${items.length > 8 ? `<div class="small">…i jeszcze ${items.length - 8}.</div>` : ""}
-          <button class="btn" data-act="rpeIgnore">Ignoruj${items.length > 1 ? ` (${items.length})` : ""}</button></div>`;
+          <div>${list}</div>${items.length > 8 ? `<div class="small">…i jeszcze ${items.length - 8}.</div>` : ""}${items.length > 1 ? `<button class="btn link rpe-all" data-act="rpeIgnore">Ignoruj wszystkie (${items.length})</button>` : ""}</div>`;
       })()}
       ${flaggedCount ? `<div class="banner bad">Masz ${flaggedCount} ${flaggedCount === 1 ? "wynik oznaczony" : "wyniki oznaczone"} jako skok e1RM powyżej ${Math.round(set.jump * 100)}%. Nie liczą się do bieżącego e1RM, dopóki ich nie potwierdzisz albo kolejna sesja nie pokaże podobnego poziomu.</div>` : ""}
       <div class="card"><div class="label" style="margin-bottom:4px">Sesje</div>${sessHtml || '<p class="muted small">Brak sesji.</p>'}
@@ -3518,9 +3518,10 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     restPerm() { if (LN) { LN.requestPermissions().then(lnRefresh).catch(() => { }); return; } try { Notification.requestPermission().then(() => render()); } catch { } },
     restExact() { if (LN && LN.changeExactNotificationSetting) LN.changeExactNotificationSetting().then(lnRefresh).catch(() => { }); },
     wkFinishYes() { wkFinishNow(); },
-    rpeIgnore() {
+    rpeIgnore(el) {
       let n = 0;
-      for (const b of S.blocks) { let t = false; for (const w of b.weeks) for (const d of w.days) for (const e of d.entries) if (e.exId === ui.ex && missRpe(e)) { e.log.rpeIgn = true; t = true; n++; } if (t) Store.touchBlock(b.id); }
+      if (el.dataset.b) { const c = ctxOf(refFrom(el)); if (c.e && missRpe(c.e)) { c.e.log.rpeIgn = true; Store.touchBlock(c.b.id); n = 1; } }
+      else for (const b of S.blocks) { let t = false; for (const w of b.weeks) for (const d of w.days) for (const e of d.entries) if (e.exId === ui.ex && missRpe(e)) { e.log.rpeIgn = true; t = true; n++; } if (t) Store.touchBlock(b.id); }
       if (n) toast(n === 1 ? "Ukryte. Ten wynik dalej nie liczy się do e1RM." : `Ukryte (${n}). Te wyniki dalej nie liczą się do e1RM.`);
       render();
     },
