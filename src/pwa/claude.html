@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Połącz Storklift z Claude</title>
+<link rel="icon" href="icon-192.png">
+<style>
+/* Strona logowania przy łączeniu Storklift z Claude (łącznik MCP, server/storklift-mcp).
+   Otwiera ją Claude; po zalogowaniu (to samo konto co w aplikacji) wracamy do Claude z kodem połączenia. */
+:root { --bg: #F4F5F7; --card: #FFFFFF; --ink: #121316; --muted: #5C606A; --line: #E3E5E9; --red: #E63946; --red-ink: #C1121F; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0A0A0C; --card: #121316; --ink: #F8F9FA; --muted: #9A9FA8; --line: #23252B; --red-ink: #FF6B76; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 16px/1.45 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: grid; place-items: start center; padding: 32px 16px; }
+main { width: 100%; max-width: 420px; display: grid; gap: 16px; }
+.brand { font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+.brand b { color: var(--red); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: grid; gap: 14px; }
+h1 { margin: 0; font-size: 22px; line-height: 1.2; }
+h1::after { content: ""; display: block; width: 36px; height: 4px; border-radius: 4px; background: var(--red); margin-top: 8px; }
+p { margin: 0; color: var(--muted); }
+ul { margin: 0; padding-left: 20px; color: var(--muted); }
+li + li { margin-top: 4px; }
+label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+input { font: inherit; font-size: max(16px, 1rem); padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; }
+button { font: inherit; font-weight: 700; height: 50px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; padding: 0 16px; }
+button.primary { background: var(--red); border-color: var(--red); color: #fff; font-weight: 800; }
+button:disabled { opacity: .6; cursor: default; }
+.row { display: flex; gap: 10px; } .row button { flex: 1; }
+.who { font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.err { color: var(--red-ink); font-weight: 600; }
+.link { background: none; border: 0; height: auto; padding: 0; color: var(--red-ink); font-weight: 600; text-decoration: underline; justify-self: start; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">Stork<b>lift</b></div>
+  <div class="card" id="box">
+    <h1 id="title">Połącz Storklift z Claude</h1>
+    <p id="lead">Ładowanie…</p>
+    <ul id="what" hidden>
+      <li><span id="appname">Claude</span> będzie mógł <b>tylko czytać</b> Twoje treningi: plan, wyniki, RPE, notatki, e1RM i masę ciała;</li>
+      <li>nie zobaczy Twojego adresu e-mail ani nagrań;</li>
+      <li>nic nie zmieni w aplikacji;</li>
+      <li>połączenie odłączysz w aplikacji: Profil → Konto → Połącz z Claude.</li>
+    </ul>
+    <div id="step-login" hidden>
+      <label>Adres e-mail konta Storklift<input id="email" type="email" autocomplete="email" inputmode="email" placeholder="ty@przyklad.pl"></label>
+      <div style="height:10px"></div>
+      <button class="primary" id="send" style="width:100%">Wyślij kod</button>
+    </div>
+    <div id="step-code" hidden>
+      <p id="code-info"></p>
+      <div style="height:10px"></div>
+      <label>Kod z maila<input id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></label>
+      <div style="height:10px"></div>
+      <button class="primary" id="verify" style="width:100%">Zaloguj</button>
+      <div style="height:8px"></div>
+      <button class="link" id="back">Inny adres e-mail</button>
+    </div>
+    <div id="step-ok" hidden>
+      <p>Konto: <span class="who" id="who"></span></p>
+      <div style="height:12px"></div>
+      <div class="row"><button id="deny">Anuluj</button><button class="primary" id="allow">Połącz</button></div>
+      <div style="height:8px"></div>
+      <button class="link" id="other">To nie moje konto</button>
+    </div>
+    <p class="err" id="err" hidden></p>
+  </div>
+</main>
+<script>
+(() => {
+  const SB_URL = "https://hzeyvcnbxsrrxcvbsmlb.supabase.co";
+  const SB_KEY = "sb_publishable_rrdy5LYPuv65EbGtcVD2uw_Qkwo6t7W"; // klucz publiczny (jak w aplikacji)
+  const FN = SB_URL + "/functions/v1/storklift-mcp";
+  const KEY = "trening-auth"; // ta sama sesja co w aplikacji (wspólny adres zielinov.github.io/Storklift)
+  const q = new URLSearchParams(location.search);
+  const req = q.get("r"), app = (q.get("app") || "Claude").slice(0, 60);
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => { for (const s of ["step-login", "step-code", "step-ok"]) $(s).hidden = s !== id; };
+  const err = (t) => { $("err").textContent = t || ""; $("err").hidden = !t; };
+  const busy = (el, on, label) => { el.disabled = on; if (label) el.textContent = label; };
+  const jwt = (t) => { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return null; } };
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } };
+  const save = (d) => {
+    const exp = d.expires_at ? +d.expires_at : Math.floor(Date.now() / 1000) + (+d.expires_in || 3600);
+    let user = d.user ? { id: d.user.id, email: d.user.email } : null;
+    if (!user) { const j = jwt(d.access_token); if (j && j.sub) user = { id: j.sub, email: j.email || "" }; }
+    const s = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: exp, user };
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { }
+    return s;
+  };
+  async function session() {
+    let s = read();
+    if (!s || !s.refresh_token) return null;
+    if (s.expires_at - 120 < Date.now() / 1000) {
+      const r = await fetch(SB_URL + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
+      if (!r.ok) return null;
+      s = save(await r.json());
+    }
+    return s;
+  }
+  // link z maila zamiast kodu: Supabase wraca z tokenami w adresie (#access_token=…)
+  if (/access_token=/.test(location.hash)) {
+    const p = new URLSearchParams(location.hash.slice(1));
+    save({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_at: p.get("expires_at"), expires_in: p.get("expires_in") });
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+
+  async function start() {
+    if (!req) { $("lead").textContent = "Tę stronę otwiera Claude podczas dodawania łącznika Storklift. Dodaj łącznik w Claude: Ustawienia → Łączniki → Dodaj własny łącznik."; return; }
+    $("title").textContent = `Połącz Storklift z: ${app}`;
+    $("lead").textContent = `${app} prosi o dostęp do Twojego dziennika treningów.`;
+    $("what").hidden = false;
+    $("appname").textContent = app;
+    const s = await session();
+    if (s && s.user) { $("who").textContent = s.user.email || "konto Storklift"; show("step-ok"); }
+    else show("step-login");
+  }
+  let email = "";
+  $("send").onclick = async () => {
+    err(""); email = $("email").value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) { err("Wpisz poprawny adres e-mail."); return; }
+    busy($("send"), true, "Wysyłam…");
+    try {
+      const r = await fetch(SB_URL + "/auth/v1/otp?redirect_to=" + encodeURIComponent(location.href), { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, create_user: false }) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(/signups not allowed|not found/i.test(j.msg || j.message || j.error_description || "") ? "Nie ma konta Storklift z tym adresem. Załóż je w aplikacji (Profil → Konto) i wróć tutaj." : r.status === 429 ? "Za dużo prób. Odczekaj minutę i spróbuj znowu." : "Nie udało się wysłać kodu."); }
+      $("code-info").textContent = `Wysłaliśmy kod na ${email}. Wpisz go poniżej (sprawdź też spam).`;
+      show("step-code"); $("code").focus();
+    } catch (e) { err(e.message); } finally { busy($("send"), false, "Wyślij kod"); }
+  };
+  $("verify").onclick = async () => {
+    err(""); const token = $("code").value.replace(/\s/g, "");
+    if (!token) { err("Wpisz kod z maila."); return; }
+    busy($("verify"), true, "Sprawdzam…");
+    try {
+      const r = await fetch(SB_URL + "/auth/v1/verify", { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ type: "email", email, token }) });
+      if (!r.ok) throw new Error("Kod jest nieprawidłowy albo wygasł.");
+      const s = save(await r.json());
+      $("who").textContent = (s.user && s.user.email) || email; show("step-ok");
+    } catch (e) { err(e.message); } finally { busy($("verify"), false, "Zaloguj"); }
+  };
+  $("back").onclick = () => { err(""); show("step-login"); };
+  $("other").onclick = () => { err(""); try { localStorage.removeItem(KEY); } catch { } $("email").value = ""; show("step-login"); };
+  async function finish(deny) {
+    err(""); busy($("allow"), true); busy($("deny"), true);
+    try {
+      const s = deny ? null : await session();
+      if (!deny && !s) { show("step-login"); throw new Error("Sesja wygasła. Zaloguj się jeszcze raz."); }
+      const r = await fetch(FN + "/approve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(deny ? { r: req, deny: true } : { r: req, access_token: s.access_token }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.redirect) throw new Error(j.error || "Nie udało się połączyć. Spróbuj jeszcze raz.");
+      $("lead").textContent = deny ? "Anulowano. Wracam do Claude…" : "Połączono. Wracam do Claude…";
+      show(""); $("what").hidden = true;
+      location.href = j.redirect;
+    } catch (e) { err(e.message); busy($("allow"), false); busy($("deny"), false); }
+  }
+  $("allow").onclick = () => finish(false);
+  $("deny").onclick = () => finish(true);
+  $("code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("verify").click(); });
+  $("email").addEventListener("keydown", (e) => { if (e.key === "Enter") $("send").click(); });
+  start();
+})();
+</script>
+</body>
+</html>

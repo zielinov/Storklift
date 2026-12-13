@@ -48,4 +48,8 @@ for fname, color in [("manifest.webmanifest", "#eef1f5"), ("manifest-dark.webman
                 {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
             ],
         }, fh, ensure_ascii=False, indent=1)
+# 3. łącznik dla Claude: silnik obliczeń jako moduł dla funkcji na serwerze Supabase (server/storklift-mcp)
+#    i strona logowania przy łączeniu (claude.html na GitHub Pages)
+wr("server/storklift-mcp/engine.js", "// WYGENEROWANE z src/engine.js przez tools/build.py — nie edytuj ręcznie\n" + rd("src/engine.js") + "\nexport default Engine;\n")
+wr("claude.html", rd("src/pwa/claude.html"))
 print("zbudowano: dist/dziennik-silowy.html", len(body), "B; index.html", os.path.getsize(os.path.join(ROOT, "index.html")), "B")

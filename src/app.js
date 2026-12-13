@@ -462,6 +462,42 @@
       <label class="field"><span>E-mail</span><input class="input" id="ac-email" type="email" inputmode="email" autocomplete="email" value="${esc(A.email)}" placeholder="ty@przyklad.pl"></label>
       <div class="btn-row"><button class="btn primary" data-act="acSend"${A.sending ? " disabled" : ""}>Wyślij kod logowania</button></div></div>`;
   }
+  // Połącz z Claude (łącznik MCP na serwerze Supabase: server/storklift-mcp; decyzja Pawła 13.12.2026: tylko odczyt)
+  const MCP_URL = SB_URL + "/functions/v1/storklift-mcp/mcp";
+  let mcpInfo = null, mcpLoading = false;
+  async function mcpLoad() {
+    if (mcpLoading || !Acct.on()) return;
+    mcpLoading = true;
+    try {
+      const r = await Acct.req("/rest/v1/mcp_tokens?select=kind,expires_at,last_used_at,created_at");
+      const rows = r.ok ? await r.json() : [];
+      const now = new Date().toISOString();
+      const live = rows.filter((x) => x.kind === "refresh" && x.expires_at > now);
+      const last = rows.map((x) => x.last_used_at).filter(Boolean).sort().pop() || null;
+      mcpInfo = { n: live.length, last, at: Date.now() };
+    } catch { mcpInfo = { n: 0, last: null, at: Date.now(), err: true }; }
+    mcpLoading = false;
+    render(true);
+  }
+  function claudeCard() {
+    if (!acctCard() || !Acct.on()) return "";
+    if (!mcpInfo || Date.now() - mcpInfo.at > 60000) setTimeout(mcpLoad, 0);
+    const st = !mcpInfo ? `<span class="muted">Sprawdzam…</span>` : mcpInfo.n
+      ? `<b>Połączono</b>${mcpInfo.last ? ` · ostatnio czytał ${esc(fmtAgo(mcpInfo.last))}` : ""}`
+      : `<span class="muted">Jeszcze nie połączono.</span>`;
+    return `<div class="card" style="display:grid;gap:10px" id="claude-conn"><div class="label">Połącz z Claude</div>
+      <p class="small" style="margin:0">Claude może czytać Twoje treningi z konta: plan, wyniki, RPE, notatki, e1RM i masę ciała. <b>Tylko odczyt</b> — niczego nie zmieni. Działa też w innych czatach z AI, które obsługują łączniki (MCP).</p>
+      <label class="field"><span>Adres łącznika</span><input class="input" id="mcp-url" readonly value="${esc(MCP_URL)}"></label>
+      <div class="btn-row"><button class="btn" data-act="claudeCopy">Kopiuj adres</button></div>
+      <ol class="small muted" style="margin:0;padding-left:1.25rem;display:grid;gap:4px">
+        <li>W Claude: Ustawienia → Łączniki → „Dodaj własny łącznik”.</li>
+        <li>Nazwa: <b>Storklift</b>, adres: wklej skopiowany.</li>
+        <li>„Połącz” otworzy stronę Storklift: zaloguj się tym samym adresem e-mail (kodem z maila) i daj „Połącz”.</li>
+        <li>W rozmowie napisz np. „Jak mi poszedł ostatni tydzień w Storklift?”.</li>
+      </ol>
+      <div class="small">${st}</div>
+      ${mcpInfo && mcpInfo.n ? `<div class="btn-row"><button class="btn danger" data-act="claudeOff">Odłącz Claude</button></div>` : ""}</div>`;
+  }
   function sheetConflict() {
     const c = Acct.conflict; if (!c) return;
     const n = (c.data && Array.isArray(c.data.blocks) ? c.data.blocks.length : 0);
@@ -1683,7 +1719,7 @@
       <span class="swatch">${k.sw.map((c) => `<i style="background:${c}"></i>`).join("")}</span><span><b>${k.name}</b><span>${k.desc}</span></span></button>`).join("");
     // Profil (makieta „Hybryda”, 01.12.2026): nagłówek z imieniem i celem, krótka lista, ustawienia na podstronach
     const P = {
-      acct: () => acctCard(),
+      acct: () => acctCard() + claudeCard(),
       view: () => `      <div class="card" style="display:grid;gap:10px"><div class="label">Widok</div>
         <div class="seg" role="group" aria-label="Widok aplikacji"><button data-act="uiMode" data-v="simple" aria-pressed="${!adv()}">Prosty</button><button data-act="uiMode" data-v="advanced" aria-pressed="${adv()}">Zaawansowany</button></div>
         <p class="small muted" style="margin:0">${adv() ? "Wszystkie narzędzia: % Training maxa, % e1RM, serie z top seta, progresje, Training max, eksport do arkusza i dla AI, ustawienia obliczeń." : "Plan, zapis wyników z podpowiedzią ciężaru i postęp. Plany na RPE i kilogramach. Narzędzia dla zaawansowanych (Training max, procenty, progresje, eksporty) włączysz w widoku zaawansowanym."}</p></div>
@@ -3522,6 +3558,20 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     restPerm() { if (LN) { LN.requestPermissions().then(lnRefresh).catch(() => { }); return; } try { Notification.requestPermission().then(() => render()); } catch { } },
     restExact() { if (LN && LN.changeExactNotificationSetting) LN.changeExactNotificationSetting().then(lnRefresh).catch(() => { }); },
     wkFinishYes() { wkFinishNow(); },
+    async claudeCopy() {
+      try { await navigator.clipboard.writeText(MCP_URL); toast("Skopiowano adres łącznika."); }
+      catch { const el = $("#mcp-url"); if (el) { el.focus(); el.select(); } toast("Zaznaczyłem adres — skopiuj go."); }
+    },
+    async claudeOff() {
+      if (!Acct.on()) return;
+      try {
+        const r = await Acct.req(`/rest/v1/mcp_tokens?user_id=eq.${encodeURIComponent(Acct.uid())}`, { method: "DELETE" });
+        if (!r.ok) throw new Error();
+        mcpInfo = { n: 0, last: null, at: Date.now() };
+        toast("Odłączono. Claude nie ma już dostępu do Twoich treningów.");
+      } catch { toast("Nie udało się odłączyć. Sprawdź internet i spróbuj znowu."); }
+      render(true);
+    },
     rpeIgnore(el) {
       let n = 0;
       if (el.dataset.b) { const c = ctxOf(refFrom(el)); if (c.e && missRpe(c.e)) { c.e.log.rpeIgn = true; Store.touchBlock(c.b.id); n = 1; } }
