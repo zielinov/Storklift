@@ -759,6 +759,13 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 :root[data-skin="brand"] .s-ok[aria-pressed="true"] { background: #E63946; border-color: #E63946; }
 :root[data-skin="brand"] .setrow.done .input { background: var(--accent-soft); }
 :root[data-skin="brand"] .day-head .day-tog-open::after { left: 1.5rem; }
+
+/* pominięte ćwiczenie / dzień, zakończony blok (15.12.2026) */
+.omit-note { display: flex; align-items: center; justify-content: space-between; gap: 0.625rem; padding: 0.625rem 0.875rem; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-2); font-size: 0.875rem; }
+.day > .omit-note { border-radius: 0; border-bottom: 1px solid var(--line); }
+.omit-note .mini-btn { flex: none; color: var(--ink); }
+.res-kg.omit-tag { font-style: italic; }
+:root[data-skin="brand"] .day-st.sk { background: var(--surface-2); border-color: var(--line); color: var(--muted); }
 </style>
 <main class="app" id="app" aria-live="polite"></main>
 <input type="file" id="f-import" accept="application/json,.json" hidden data-change="importFile">
@@ -1778,7 +1785,7 @@ const Starter = (() => {
     const s = `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`;
     return withDow ? `${DOW[d.getDay()]} ${s}` : s;
   };
-  const APP_VERSION = "0.82 (13.12.2026)"; // wstawia tools/build.py
+  const APP_VERSION = "0.84 (15.12.2026)"; // wstawia tools/build.py
   const STORK = "data:image/png;base64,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"; // sam bocian bez napisu (assets/stork-small.png): tam, gdzie nazwa aplikacji jest już widoczna
   const MASCOT = "data:image/png;base64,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"; // logo Storklift (data URI z assets/logo-small.png, wstawia tools/build.py)
   // formularz Google ze zgłoszeniami; aplikacja sama wpisuje wersję i telefon (pola formularza: entry.*)
@@ -2340,7 +2347,7 @@ const Starter = (() => {
     let wi = 0;
     b.weeks.forEach((w, i) => { if (w.days.some((d) => d.entries.some((e) => e.log))) wi = i; });
     const w = b.weeks[wi];
-    const allDone = w && w.days.every((d) => d.entries.every((e) => e.log));
+    const allDone = w && w.days.every((d) => dClosed(b, d));
     if (allDone && b.weeks[wi + 1]) wi++;
     ui.wi = wi;
   }
@@ -2451,7 +2458,7 @@ const Starter = (() => {
     const dates = b.weeks.flatMap((x) => x.days.map((d) => d.date)).filter(Boolean).sort();
     const range = dates.length ? `${fmtDate(dates[0], false)} – ${fmtDate(dates[dates.length - 1], false)}` : "";
     const chips = b.weeks.map((wk, i) => {
-      const done = wk.days.length && wk.days.every((d) => d.entries.length && d.entries.every((e) => e.log));
+      const done = wk.days.length && wk.days.every((d) => dClosed(null, d));
       return `<button class="chip" aria-pressed="${i === ui.wi}" data-act="week" data-i="${i}">T${i + 1}${done ? '<span class="dot" aria-label="ukończony"></span>' : ""}</button>`;
     }).join("");
     const top = `<div class="top">
@@ -2471,23 +2478,24 @@ const Starter = (() => {
     const days = w ? w.days.map((d, di) => (openDays.has(d.id) ? viewDay(b, ui.wi, d, di, true) : viewDayRow(b, ui.wi, d, di, nx))).join("") : "";
     const empty = !w || !w.days.length ? `<div class="card empty"><div class="big">Pusty tydzień</div><button class="btn primary" data-act="addDay">Dodaj dzień</button></div>` : "";
     // pasek tygodnia (widok A, wybór Pawła 02.12.2026): ile dni tygodnia zrobionych
-    const wDone = w ? w.days.filter((d) => d.entries.length && d.entries.every((e) => e.log)).length : 0;
+    const wDone = w ? w.days.filter((d) => dClosed(b, d)).length : 0;
     const wbar = w && w.days.length ? `<div class="wk-prog"><div class="wk-prog-t"><span>Tydzień ${ui.wi + 1}</span><span><b>${wDone}</b> z ${w.days.length} ${plural(w.days.length, "treningu", "treningów", "treningów")}</span></div><div class="wk-prog-bar"><i style="width:${Math.round(wDone / w.days.length * 100)}%"></i></div></div>` : "";
-    return top + `<div class="stack">${wbar}${days}${empty}
+    const closedBar = b.closed ? `<div class="omit-note"><span><b>Blok zakończony</b> · ${esc(fmtDate(b.closed.at))}${b.closed.note ? ` · ${esc(b.closed.note)}` : ""}</span><button class="mini-btn" data-act="blockSummary">Podsumowanie</button></div>` : "";
+    return top + `<div class="stack">${closedBar}${wbar}${days}${empty}
       <div class="links-row"><button class="btn" data-act="plans">Moje treningi i gotowe plany</button></div></div>`;
   }
 
   // ---- Start: najbliższy trening, ten tydzień, Gniazdo (na razie zapowiedź)
   /** Najbliższy dzień do zrobienia w bieżącym bloku: pierwszy niedokończony (z wpisami), licząc od tygodnia z dzisiejszą datą. */
   function nextDay() {
-    const b = block(); if (!b) return null;
+    const b = block(); if (!b || b.closed) return null;
     const t = today();
     let wi0 = b.weeks.findIndex((w) => w.days.some((d) => d.date && d.date >= t));
     if (wi0 < 0) wi0 = Math.max(0, b.weeks.length - 1);
     // cofnij się, jeśli we wcześniejszym tygodniu został dzień rozpoczęty, ale niedokończony
     for (let wi = 0; wi < b.weeks.length; wi++) for (let di = 0; di < b.weeks[wi].days.length; di++) {
-      const d = b.weeks[wi].days[di], n = d.entries.length, done = d.entries.filter((e) => e.log).length;
-      if (!n || done === n) continue;
+      const d = b.weeks[wi].days[di], n = d.entries.length, done = d.entries.filter(eDone).length;
+      if (!n || done === n || d.omit) continue;
       if (wi < wi0 && done === 0) continue;
       return { b, wi, di, d, n, done };
     }
@@ -2662,18 +2670,18 @@ const Starter = (() => {
     } else {
       hero = `<div class="home-hero">
         <div class="home-brand"><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
-        <div class="home-next"><span class="home-k">${esc(p.name)}</span><span class="home-t">Blok zrobiony</span>
-          <span class="home-s">Dodaj kolejny tydzień albo nowy blok.</span></div>
-        <button class="btn primary home-go" data-act="tab" data-tab="train">Przejdź do planu</button></div>`;
+        <div class="home-next"><span class="home-k">${esc(p.name)}</span><span class="home-t">${block() && block().closed ? "Blok zakończony" : "Blok zrobiony"}</span>
+          <span class="home-s">${block() && block().closed ? "Zacznij nowy blok albo wybierz inny trening." : "Dodaj kolejny tydzień albo nowy blok."}</span></div>
+        ${block() && block().closed ? `<button class="btn primary home-go" data-act="newBlock">Nowy blok</button>` : `<button class="btn primary home-go" data-act="tab" data-tab="train">Przejdź do planu</button>`}</div>`;
     }
     // ten tydzień: tydzień bloku z najbliższym treningiem
     const b = nx ? nx.b : block();
     const w = b && b.weeks[nx ? nx.wi : Math.max(0, b.weeks.length - 1)];
     let week = "";
     if (w) {
-      const daysDone = w.days.filter((d) => d.entries.length && d.entries.every((e) => e.log)).length;
+      const daysDone = w.days.filter((d) => dClosed(b, d)).length;
       let sets = 0, setsPlan = 0;
-      for (const d of w.days) for (const e of d.entries) { const n = planSets(e); setsPlan += n; if (e.log) sets += n; }
+      for (const d of w.days) for (const e of d.entries) { const n = planSets(e); if (e.log) { sets += n; setsPlan += n; } else if (!e.omit && !d.omit && !b.closed) setsPlan += n; }
       const ch = weekE1rmChange(w);
       const chTxt = ch ? `${ch.sum >= 0 ? "+" : "−"}${F(Math.abs(ch.sum), 1)}` : "–";
       const chCls = ch ? (ch.sum > 0 ? "up" : ch.sum < 0 ? "down" : "") : "";
@@ -2712,7 +2720,7 @@ const Starter = (() => {
   // serie dnia: zrobione (z wyniku) / zaplanowane
   function daySets(d) {
     let done = 0, plan = 0;
-    for (const e of d.entries) { const n = planSets(e); plan += n; if (e.log) done += Array.isArray(e.log.sets) && e.log.sets.length ? e.log.sets.length : n; else if (e.wip && e.wip.sets) done += e.wip.sets.length; }
+    for (const e of d.entries) { if (!e.log && e.omit) continue; const n = planSets(e); plan += n; if (e.log) done += Array.isArray(e.log.sets) && e.log.sets.length ? e.log.sets.length : n; else if (e.wip && e.wip.sets) done += e.wip.sets.length; }
     return { done, plan: Math.max(plan, done) };
   }
   function viewWorkout(c) {
@@ -2901,7 +2909,7 @@ const Starter = (() => {
       cmp.push({ name: exName(e.exId), kg: Number(e.log.kg), reps: e.log.reps, prevKg: prev && Number(prev.log.kg) > 0 ? Number(prev.log.kg) : null, prevReps: prev ? prev.log.reps : null });
     }
     const nv = vids.filter((v) => v.d === c.d.id).length;
-    return { bid: c.b.id, wi: c.wi, di: c.di, name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, legs, cmp, nv, done: c.d.entries.filter((e) => e.log).length, n: c.d.entries.length };
+    return { bid: c.b.id, wi: c.wi, di: c.di, name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, legs, cmp, nv, done: c.d.entries.filter((e) => e.log).length, om: c.d.entries.filter((e) => !e.log && e.omit).length, n: c.d.entries.length };
   }
   function viewSummary() {
     const s = ui.summary;
@@ -2909,7 +2917,7 @@ const Starter = (() => {
     const recs = s.recs.length ? `<div class="wk-rec"><span class="wk-live">${s.recs.length === 1 ? "Nowy rekord" : "Nowe rekordy"}</span>${s.recs.map((r) => `<b>${esc(r)}</b>`).join("")}</div>` : "";
     return `<div class="stack wk-sum">
       <div class="sum-hero"><img src="${STORK}" alt=""><div><div class="wk-done">Trening zakończony</div><h2 class="wk-sum-t">${esc(s.name)}</h2>
-        <p class="sum-sub">${s.legs ? "Nogi zaliczone. Nie jesteś bocianem." : "Dobra robota."}${s.done < s.n ? ` Zapisane ćwiczenia: ${s.done} z ${s.n}.` : ""}</p></div></div>
+        <p class="sum-sub">${s.legs ? "Nogi zaliczone. Nie jesteś bocianem." : "Dobra robota."}${s.done < s.n ? ` Zapisane ćwiczenia: ${s.done} z ${s.n}${s.om ? `, pominięte: ${s.om}` : ""}.` : ""}</p></div></div>
       <div class="wk-kpis"><div class="card"><b class="num">${fmtDur(s.ms)}</b><span>czas</span></div><div class="card"><b class="num">${s.sets}</b><span>${s.sets === 1 ? "seria" : s.sets % 10 >= 2 && s.sets % 10 <= 4 && (s.sets % 100 < 10 || s.sets % 100 >= 20) ? "serie" : "serii"}</span></div><div class="card"><b class="num">${vol}</b><span>objętość</span></div></div>
       ${recs}
       ${s.cmp && s.cmp.length ? `<div class="card"><div class="label">W porównaniu z poprzednim razem</div>${s.cmp.map((x) => {
@@ -2943,11 +2951,13 @@ const Starter = (() => {
   }
   function wkAskFinish(always) {
     const c = wkCtx(); if (!c) { wkFinishNow(); return; }
-    const left = c.d.entries.filter((e) => !e.log).length;
     const part = c.d.entries.filter((e) => !e.log && e.wip && e.wip.sets && e.wip.sets.length).length;
-    if (!left && !always) { wkFinishNow(); return; }
-    openSheet(`<div><h3>Zakończyć trening?</h3><div class="sub">${!left ? "Wszystkie ćwiczenia zapisane. Zobaczysz podsumowanie." : left === c.d.entries.length ? "Nie zapisałeś jeszcze żadnego wyniku." : `Bez wyniku: ${left} z ${c.d.entries.length} ${c.d.entries.length === 1 ? "ćwiczenia" : "ćwiczeń"}. Możesz je uzupełnić później w planie.`}${part ? ` Odhaczone serie (${part === 1 ? "1 ćwiczenie" : part + " ćwiczenia"}) zapiszą się jako wynik.` : ""}</div></div>
-      <button class="btn primary" data-act="wkFinishYes">Zakończ trening</button>
+    const left = c.d.entries.filter((e) => !eDone(e) && !(e.wip && e.wip.sets && e.wip.sets.length)).length;
+    if (!left && !part && !always) { wkFinishNow(); return; }
+    openSheet(`<div><h3>Zakończyć trening?</h3><div class="sub">${!left ? "Wszystkie ćwiczenia zapisane. Zobaczysz podsumowanie." : left === c.d.entries.length ? "Nie zapisałeś jeszcze żadnego wyniku." : `Bez wyniku: ${left} z ${c.d.entries.length} ${c.d.entries.length === 1 ? "ćwiczenia" : "ćwiczeń"}.`}${part ? ` Odhaczone serie (${part === 1 ? "1 ćwiczenie" : part + " ćwiczenia"}) zapiszą się jako wynik.` : ""}</div></div>
+      ${left ? `<label class="field"><span>Dlaczego pomijasz? <span class="muted small">(nieobowiązkowe)</span></span><input class="input" id="wk-omit-note" placeholder="np. ból barku, brak sprzętu, brak czasu"></label>
+      <button class="btn primary" data-act="wkFinishOmit">Zakończ i pomiń pozostałe (${left})</button>
+      <button class="btn" data-act="wkFinishYes">Zakończ, uzupełnię później</button>` : `<button class="btn primary" data-act="wkFinishYes">Zakończ trening</button>`}
       <button class="btn" data-act="wkStay">Wróć do treningu</button>`);
   }
   setInterval(() => { const t = document.getElementById("wk-time"); if (t && WK) t.textContent = fmtDur(Date.now() - WK.t0); restTick(); }, 1000);
@@ -2957,6 +2967,7 @@ const Starter = (() => {
   // Domyślne czasy osobno dla bojów głównych (ćwiczenia startowe / T1 / main) i pozostałych; ostatni wybór zostaje w ustawieniach.
   // ta sama ikona zegara co „Minutnik” w dolnym pasku
   const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const DASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M7 12h10"/></svg>';
   const CLOCK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>`;
   const REST_MAIN = [90, 120, 180, 240, 300], REST_ACC = [45, 60, 90, 120, 180];
   const restDef = (main) => Number(main ? S.settings.restMain : S.settings.restAcc) || (main ? 180 : 90);
@@ -2970,7 +2981,7 @@ const Starter = (() => {
   // ćwiczenie, które teraz robisz: pierwsze bez wyniku w dniu treningu (gdy wszystko zapisane: ostatnie)
   function restCurrent() {
     const c = wkCtx(); if (!c) return null;
-    return c.d.entries.find((x) => !x.log) || c.d.entries[c.d.entries.length - 1] || null;
+    return c.d.entries.find((x) => !eDone(x)) || c.d.entries[c.d.entries.length - 1] || null;
   }
   function restStart(e) {
     if (!WK) return;
@@ -3073,20 +3084,26 @@ const Starter = (() => {
   }
 
   const openDays = new Set();
+  // pominięte ćwiczenie (entry.omit), pominięty dzień (day.omit), zakończony blok (block.closed) — decyzja Pawła 15.12.2026:
+  // zamykają plan bez wyniku, z nieobowiązkową notatką „dlaczego”; można cofnąć. Do e1RM i progresji liczą się tylko wyniki.
+  const eDone = (e) => !!(e.log || e.omit);
+  const dClosed = (b, d) => !!(b && b.closed) || !!d.omit || (d.entries.length > 0 && d.entries.every(eDone));
   function viewDayRow(b, wi, d, di, nx) {
-    const total = d.entries.length, done = d.entries.filter((e) => e.log).length;
+    const total = d.entries.length, done = d.entries.filter(eDone).length;
     const wipN = d.entries.reduce((n, e) => n + (!e.log && e.wip && e.wip.sets ? 1 : 0), 0);
-    const st = !total ? "brak ćwiczeń" : done === total ? "zrobiony" : done || wipN ? `${done}/${total} ćwiczeń` : `${total} ${plural(total, "ćwiczenie", "ćwiczenia", "ćwiczeń")}`;
+    const logged = d.entries.filter((e) => e.log).length;
+    const st = d.omit ? "pominięty" + (d.omit.note ? ": " + d.omit.note : "") : !total ? "brak ćwiczeń" : done === total ? (logged === total ? "zrobiony" : logged ? `zrobiony, pominięte ${total - logged}` : "pominięty") : b.closed ? (logged ? `${logged}/${total} ćwiczeń · blok zakończony` : "nie zrobiony · blok zakończony") : done || wipN ? `${done}/${total} ćwiczeń` : `${total} ${plural(total, "ćwiczenie", "ćwiczenia", "ćwiczeń")}`;
+    const stCls = d.omit || (total && done === total && !logged) || (b.closed && done < total) ? " sk" : total && done === total ? " ok" : "";
     const when = d.date === today() ? "dziś" : fmtDate(d.date);
     const isNext = !WK && nx && nx.b.id === b.id && nx.wi === wi && nx.di === di;
     return `<section class="day day-c ${dayClass(di)}${isNext ? " next" : ""}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
       <div class="day-row"><button class="day-tog" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="false">
-        <span class="day-st${total && done === total ? " ok" : isNext ? " nx" : ""}" aria-hidden="true">${CHECK_ICON}</span><span class="day-row-t"><b>${esc(d.name)}</b><span class="${total && done === total ? "ok" : ""}">${esc(st)}${when ? " · " + esc(when) : ""}</span></span><span class="chev" aria-hidden="true">›</span></button>
+        <span class="day-st${stCls || (isNext ? " nx" : "")}" aria-hidden="true">${stCls === " sk" ? DASH_ICON : CHECK_ICON}</span><span class="day-row-t"><b>${esc(d.name)}</b><span class="${stCls === " ok" ? "ok" : ""}">${esc(st)}${when ? " · " + esc(when) : ""}</span></span><span class="chev" aria-hidden="true">›</span></button>
         ${isNext ? `<button class="btn primary day-go" data-act="wkGo" ${refAttr(b, wi, di)}>Zacznij</button>` : ""}</div>
     </section>`;
   }
   function viewDay(b, wi, d, di, collapsible) {
-    const total = d.entries.length, done = d.entries.filter((e) => e.log).length;
+    const total = d.entries.length, done = d.entries.filter(eDone).length, closed = dClosed(b, d);
     const groups = [];
     d.entries.forEach((e, ei) => {
       const g = groups[groups.length - 1];
@@ -3100,12 +3117,13 @@ const Starter = (() => {
       return `<div class="exg"><div class="exg-name">${esc(exName(g.exId))}${fam}</div>${rows}</div>`;
     }).join("");
     return `<section class="day ${dayClass(di)}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
-      <div class="day-head">${total && done === total ? `<span class="day-st ok" aria-label="zrobiony">${CHECK_ICON}</span>` : ""}${collapsible ? `<button class="day-title day-tog-open" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="true"><span class="chev open" aria-hidden="true">›</span>${esc(d.name)}</button>` : `<span class="day-title">${esc(d.name)}</span>`}<span class="day-date">${esc(fmtDate(d.date))}</span>
+      <div class="day-head">${d.omit ? `<span class="day-st sk" aria-label="pominięty">${DASH_ICON}</span>` : total && done === total ? `<span class="day-st ok" aria-label="zrobiony">${CHECK_ICON}</span>` : ""}${collapsible ? `<button class="day-title day-tog-open" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="true"><span class="chev open" aria-hidden="true">›</span>${esc(d.name)}</button>` : `<span class="day-title">${esc(d.name)}</span>`}<span class="day-date">${esc(fmtDate(d.date))}</span>
         <span class="day-count">${done}/${total}</span>
         <button class="icon-btn" data-act="dayMenu" ${refAttr(b, wi, di)} aria-label="Opcje dnia">⋯</button></div>
+      ${d.omit ? `<div class="omit-note"><span><b>Dzień pominięty</b>${d.omit.note ? ` · ${esc(d.omit.note)}` : ""}</span><button class="mini-btn" data-act="dayUnomit" ${refAttr(b, wi, di)}>Cofnij</button></div>` : ""}
       ${body || `<div class="exg"><p class="muted small">Brak ćwiczeń w tym dniu.</p></div>`}
       <div class="day-foot"><button class="day-add" data-act="addEntry" ${refAttr(b, wi, di)}>+ Dodaj ćwiczenie</button>
-        ${!WK && total && done < total ? `<button class="day-start" data-act="wkGo" ${refAttr(b, wi, di)}>Zacznij trening ›</button>` : ""}</div>
+        ${!WK && total && !closed ? `<button class="day-start" data-act="wkGo" ${refAttr(b, wi, di)}>Zacznij trening ›</button>` : ""}</div>
     </section>`;
   }
 
@@ -3127,6 +3145,8 @@ const Starter = (() => {
       else if (ev.over) pill = `<span class="pill warn">RPE +${F(ev.over)} ponad plan</span>`;
       else if (ev.under) pill = `<span class="pill info">lżej o ${F(ev.under)} RPE</span>`;
       right = `<div class="res"><span class="res-kg num">${kgTxt}</span><span class="res-sub">${parts.join(" · ")}</span>${pill}</div>`;
+    } else if (e.omit || d.omit || b.closed) {
+      right = `<div class="res"><span class="res-kg none omit-tag">${e.omit || d.omit ? "pominięte" : "nie zrobione"}</span>${e.omit && e.omit.note ? `<span class="res-sub">${esc(e.omit.note)}</span>` : ""}</div>`;
     } else {
       const s = E.suggest(S, { b, wi, d, di, e });
       const wipN = e.wip && Array.isArray(e.wip.sets) ? e.wip.sets.length : 0;
@@ -3729,7 +3749,8 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       <label class="field"><span>Notatka</span><textarea class="input" id="f-note" rows="2" placeholder="Jak poszło?">${esc(e.log && e.log.note || "")}</textarea></label>
       ${(S.exercises[e.exId] || {}).bw ? "" : `<label class="check"><input type="checkbox" id="f-skip" ${e.skip ? "checked" : ""}> Nie licz tego wyniku do e1RM (np. słaby dzień, choroba, ból)</label>`}
       <div class="btn-row"><button class="btn primary" data-act="saveLog" ${refAttr(b, wi, di, ref.e)}>Zapisz wynik</button></div>
-      <div class="btn-row">${e.log ? `<button class="btn danger" data-act="clearLog" ${refAttr(b, wi, di, ref.e)}>Usuń wynik</button>` : ""}<button class="btn" data-act="editEntry" ${refAttr(b, wi, di, ref.e)}>Edytuj plan</button></div>
+      <div class="btn-row">${e.log ? `<button class="btn danger" data-act="clearLog" ${refAttr(b, wi, di, ref.e)}>Usuń wynik</button>` : e.omit ? `<button class="btn" data-act="entryUnomit" ${refAttr(b, wi, di, ref.e)}>Cofnij pominięcie</button>` : `<button class="btn" data-act="entryOmit" ${refAttr(b, wi, di, ref.e)}>Pomiń ćwiczenie</button>`}<button class="btn" data-act="editEntry" ${refAttr(b, wi, di, ref.e)}>Edytuj plan</button></div>
+      ${!e.log && !e.omit ? `<p class="small muted" style="margin:0">„Pomiń ćwiczenie” zamyka je bez wyniku; notatka wyżej zapisze się jako powód.</p>` : e.omit ? `<p class="small muted" style="margin:0">Pominięte${e.omit.note ? `: „${esc(e.omit.note)}”` : ""}. Zapisanie wyniku też cofa pominięcie.</p>` : ""}
     `, {
       replace: !!replace,
       mount(root) {
@@ -4128,7 +4149,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
   function sheetBlocks() {
     const rows = planBlocks().sort(byStartDesc).map((b) => {
       const n = b.weeks.reduce((a, w) => a + w.days.reduce((x, d) => x + d.entries.filter((e) => e.log).length, 0), 0);
-      return `<button class="list-row" data-act="pickBlock" data-id="${esc(b.id)}"><div><div class="t">${esc(b.name)}${b.id === ui.blockId ? " · wybrany" : ""}</div><div class="s">${esc(fmtDate(b.start, false))} · ${b.weeks.length} tyg. · ${n} wyników</div></div><span class="muted">›</span></button>`;
+      return `<button class="list-row" data-act="pickBlock" data-id="${esc(b.id)}"><div><div class="t">${esc(b.name)}${b.id === ui.blockId ? " · wybrany" : ""}${b.closed ? " · zakończony" : ""}</div><div class="s">${esc(fmtDate(b.start, false))} · ${b.weeks.length} tyg. · ${n} wyników</div></div><span class="muted">›</span></button>`;
     }).join("");
     openSheet(`<div><h3>Bloki</h3><div class="sub">${esc((plan() || {}).name || "")}</div></div><div>${rows || '<p class="muted">Brak bloków.</p>'}</div>
       <div class="btn-row"><button class="btn primary" data-act="newBlock">+ Nowy blok</button>${block() ? `<button class="btn" data-act="blockSettings">Ustawienia bloku</button>` : ""}</div>`);
@@ -4360,6 +4381,48 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       <div class="banner bad"><div>Usunięcie treningu kasuje ${nb} ${nb === 1 ? "blok" : "bloków"} z planem i wynikami. Najpierw możesz pobrać kopię w zakładce Więcej.</div>
         <div class="btn-row"><button class="btn danger" data-act="deletePlan">Usuń trening na zawsze</button></div></div>`);
   }
+  // podsumowanie bloku (przy zakończeniu i na żądanie): treningi zrobione / pominięte / niezrobione, serie, objętość, e1RM bojów
+  function blockStats(b) {
+    let dDone = 0, dOmit = 0, dLeft = 0, eLog = 0, eOmit = 0, eLeft = 0, sets = 0, vol = 0;
+    const dates = [];
+    for (const w of b.weeks) for (const d of w.days) {
+      const logged = d.entries.filter((e) => e.log);
+      if (d.omit) dOmit++; else if (d.entries.length && d.entries.every(eDone)) { if (logged.length) dDone++; else dOmit++; } else if (logged.length) dDone++; else dLeft++;
+      for (const e of d.entries) {
+        if (e.log) {
+          eLog++; const L = e.log;
+          if (L.at) dates.push(L.at);
+          const rows = Array.isArray(L.sets) && L.sets.length > 1 ? L.sets : null;
+          if (rows) for (const x of rows) { sets++; if (Number(x.kg) > 0 && Number(x.reps) > 0) vol += x.kg * x.reps; }
+          else { const n = planSets(e), reps = L.reps != null ? L.reps : E.targetReps(e) || 0; sets += n; if (Number(L.kg) > 0) vol += L.kg * reps * n; }
+        } else if (e.omit || d.omit) eOmit++; else eLeft++;
+      }
+    }
+    dates.sort();
+    const first = blockFirstDate(b) || dates[0] || null, last = dates[dates.length - 1] || null;
+    const lifts = [];
+    for (const id of Object.keys(S.exercises)) {
+      const x = S.exercises[id]; if (!x.comp || x.bw) continue;
+      if (!b.weeks.some((w) => w.days.some((d) => d.entries.some((e) => e.exId === id && e.log)))) continue;
+      const before = first ? E.analyze(S, id, { before: first }).current : null;
+      const after = E.analyze(S, id, { before: last ? E.addDays(last, 1) : undefined }).current;
+      lifts.push({ name: x.name, before: before ? before.value : null, after: after ? after.value : null });
+    }
+    return { dDone, dOmit, dLeft, eLog, eOmit, eLeft, sets, vol, first, last, lifts };
+  }
+  function sheetBlockSummary(b) {
+    b = b || block(); if (!b) return;
+    const st = blockStats(b);
+    const vol = st.vol >= 1000 ? `${F(st.vol / 1000, 1)} t` : st.vol > 0 ? `${F(Math.round(st.vol))} kg` : "–";
+    const lifts = st.lifts.map((x) => { const d = x.before != null && x.after != null ? x.after - x.before : null;
+      return `<div class="sess"><div><b>${esc(x.name)}</b><div class="small muted">e1RM ${x.before != null ? F(x.before) + " → " : ""}${x.after != null ? F(x.after) + " kg" : "–"}</div></div>${d != null ? `<span class="pill ${d >= 0 ? "info" : "warn"}">${d >= 0 ? "+" : "−"}${F(Math.abs(d))} kg</span>` : ""}</div>`; }).join("");
+    openSheet(`<div><h3>${esc(b.name)}</h3><div class="sub">${b.closed ? `Zakończony ${esc(fmtDate(b.closed.at))}` : "W trakcie"}${st.first ? ` · od ${esc(fmtDate(st.first))}` : ""}${st.last ? ` · ostatni wynik ${esc(fmtDate(st.last))}` : ""}</div></div>
+      ${b.closed && b.closed.note ? `<p class="small" style="margin:0">„${esc(b.closed.note)}”</p>` : ""}
+      <div class="wk-kpis"><div class="card"><b class="num">${st.dDone}</b><span>treningi zrobione</span></div><div class="card"><b class="num">${st.dOmit}</b><span>pominięte</span></div><div class="card"><b class="num">${st.dLeft}</b><span>niezrobione</span></div></div>
+      <div class="wk-kpis"><div class="card"><b class="num">${st.eLog}</b><span>ćwiczeń z wynikiem</span></div><div class="card"><b class="num">${st.sets}</b><span>serii</span></div><div class="card"><b class="num">${vol}</b><span>objętość</span></div></div>
+      ${lifts ? `<div class="card"><div class="label">Boje startowe w bloku</div>${lifts}</div>` : ""}
+      ${!b.closed ? `<p class="small muted" style="margin:0">Blok zamkniesz w Ustawieniach bloku → „Zakończ blok”.</p>` : ""}`);
+  }
   function sheetBlockSettings() {
     const b = block(); if (!b) return;
     openSheet(`<div><h3>${esc(b.name)}</h3></div>
@@ -4370,6 +4433,12 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
         <label class="check"><input type="checkbox" id="bs-after" checked> Przesuń też kolejne bloki tego treningu</label>
         <span class="small muted">Wszystkie dni bloku (i daty zapisanych wyników) przesuną się o tę samą liczbę dni.</span></div>
       <div class="btn-row"><button class="btn" data-act="shiftBlock">Przesuń daty</button></div>
+      ${b.closed ? `<div class="card" style="display:grid;gap:8px"><div class="label">Blok zakończony · ${esc(fmtDate(b.closed.at))}</div>${b.closed.note ? `<p class="small" style="margin:0">„${esc(b.closed.note)}”</p>` : ""}
+        <div class="btn-row"><button class="btn" data-act="blockSummary">Podsumowanie bloku</button><button class="btn" data-act="blockReopen">Wznów blok</button></div></div>`
+        : `<div class="card" style="display:grid;gap:8px"><div class="label">Zakończ blok</div>
+        <p class="small muted" style="margin:0">Nie robisz go dalej? Blok zostanie zamknięty i podliczony. Niezrobione dni zostaną w planie jako niewykonane, wyniki zostają. Możesz go później wznowić.</p>
+        <label class="field"><span>Dlaczego? <span class="muted small">(nieobowiązkowe)</span></span><input class="input" id="bs-close-note" placeholder="np. zmiana planu, kontuzja, zawody"></label>
+        <div class="btn-row"><button class="btn" data-act="blockClose">Zakończ blok</button></div></div>`}
       <div class="banner bad"><div>Usunięcie bloku kasuje jego plan i wszystkie wyniki. Najpierw możesz pobrać kopię w zakładce Więcej.</div>
         <div class="btn-row"><button class="btn danger" data-act="deleteBlock">Usuń blok na zawsze</button></div></div>`);
   }
@@ -4444,6 +4513,11 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       <label class="field"><span>Data</span><input class="input" id="dm-date" type="date" value="${esc(c.d.date || "")}"></label></div>
       <label class="check"><input type="checkbox" id="dm-all" checked> Zmień nazwę tego dnia we wszystkich tygodniach bloku</label>
       <div class="btn-row"><button class="btn primary" data-act="saveDay" ${refAttr(c.b, c.wi, c.di)}>Zapisz</button><button class="btn" data-act="shareDay" ${refAttr(c.b, c.wi, c.di)}>Udostępnij dzień</button></div>
+      ${c.d.omit ? `<div class="card" style="display:grid;gap:8px"><div class="label">Dzień pominięty${c.d.omit.at ? " · " + esc(fmtDate(c.d.omit.at)) : ""}</div>${c.d.omit.note ? `<p class="small" style="margin:0">„${esc(c.d.omit.note)}”</p>` : ""}<div class="btn-row"><button class="btn" data-act="dayUnomit" ${refAttr(c.b, c.wi, c.di)}>Cofnij pominięcie</button></div></div>`
+        : `<div class="card" style="display:grid;gap:8px"><div class="label">Pomiń dzień</div>
+        <p class="small muted" style="margin:0">Dzień wypada? Pominięty dzień jest zamknięty: aplikacja nie będzie Cię na niego kierować. Zapisane wyniki zostają.</p>
+        <label class="field"><span>Dlaczego? <span class="muted small">(nieobowiązkowe)</span></span><input class="input" id="dm-omit" placeholder="np. choroba, wyjazd, brak czasu"></label>
+        <div class="btn-row"><button class="btn" data-act="dayOmit" ${refAttr(c.b, c.wi, c.di)}>Pomiń dzień</button></div></div>`}
       <div class="banner bad"><div>Usunięcie dnia kasuje jego ćwiczenia i wyniki w tym tygodniu.</div><div class="btn-row"><button class="btn danger" data-act="deleteDay" ${refAttr(c.b, c.wi, c.di)}>Usuń dzień</button></div></div>`);
   }
 
@@ -5321,6 +5395,47 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     restPerm() { if (LN) { LN.requestPermissions().then(lnRefresh).catch(() => { }); return; } try { Notification.requestPermission().then(() => render()); } catch { } },
     restExact() { if (LN && LN.changeExactNotificationSetting) LN.changeExactNotificationSetting().then(lnRefresh).catch(() => { }); },
     wkFinishYes() { wkFinishNow(); },
+    wkFinishOmit() {
+      const c = wkCtx(); if (!c) { wkFinishNow(); return; }
+      const note = ($("#wk-omit-note") && $("#wk-omit-note").value.trim()) || null;
+      wkFlushWip(c);
+      for (const e of c.d.entries) if (!eDone(e)) e.omit = { note, at: today() };
+      Store.touchBlock(c.b.id);
+      wkFinishNow();
+    },
+    entryOmit(el) {
+      const c = ctxOf(refFrom(el)); if (!c.e || c.e.log) return;
+      const note = ($("#f-note") && $("#f-note").value.trim()) || null;
+      c.e.omit = { note, at: today() }; delete c.e.wip;
+      Store.touchBlock(c.b.id); closeSheet(); toast("Pominięto ćwiczenie."); render();
+    },
+    entryUnomit(el) {
+      const c = ctxOf(refFrom(el)); if (!c.e) return;
+      delete c.e.omit; Store.touchBlock(c.b.id); closeSheet(); toast("Cofnięto pominięcie."); render();
+    },
+    dayOmit(el) {
+      const c = ctxOf(refFrom(el)); if (!c.d) return;
+      const note = ($("#dm-omit") && $("#dm-omit").value.trim()) || null;
+      c.d.omit = { note, at: today() };
+      if (WK && WK.d === c.d.id) { WK = null; restArm(); wkSave(); }
+      Store.touchBlock(c.b.id); closeSheet(); toast("Dzień pominięty. Następny trening: kolejny dzień planu."); render();
+    },
+    dayUnomit(el) {
+      const c = ctxOf(refFrom(el)); if (!c.d) return;
+      delete c.d.omit; Store.touchBlock(c.b.id); closeSheet(true); toast("Cofnięto pominięcie dnia."); render();
+    },
+    blockClose() {
+      const b = block(); if (!b) return;
+      const note = ($("#bs-close-note") && $("#bs-close-note").value.trim()) || null;
+      b.closed = { at: today(), note };
+      if (WK && WK.b === b.id) { WK = null; restArm(); wkSave(); }
+      Store.touchBlock(b.id); closeSheet(true); render(); sheetBlockSummary(b);
+    },
+    blockReopen() {
+      const b = block(); if (!b) return;
+      delete b.closed; Store.touchBlock(b.id); closeSheet(true); toast("Blok wznowiony."); render();
+    },
+    blockSummary() { sheetBlockSummary(); },
     async claudeCopy() {
       try { await navigator.clipboard.writeText(MCP_URL); toast("Skopiowano adres łącznika."); }
       catch { const el = $("#mcp-url"); if (el) { el.focus(); el.select(); } toast("Zaznaczyłem adres — skopiuj go."); }
@@ -5494,12 +5609,12 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
         if (rows.length) c.e.log.sets = [...rows, { kg, reps: c.e.log.reps, rpe }];
       }
       if (prevKgText) c.e.log.kgText = prevKgText;
-      delete c.e.ok; delete c.e.wip;
+      delete c.e.ok; delete c.e.wip; delete c.e.omit;
       if ($("#f-skip") && $("#f-skip").checked) c.e.skip = true; else delete c.e.skip;
       Store.touchBlock(c.b.id);
       closeSheet();
       // tryb treningu: po zapisie rusza przerwa (chyba że to było ostatnie ćwiczenie dnia)
-      if (WK && c.d.id === WK.d && S.settings.restAuto !== false && c.d.entries.some((x) => !x.log)) { restStart(c.e); restBeepPrime(); render(); }
+      if (WK && c.d.id === WK.d && S.settings.restAuto !== false && c.d.entries.some((x) => !eDone(x))) { restStart(c.e); restBeepPrime(); render(); }
       const flag = flaggedEntries().get(c.e.id);
       const noRpe = rpe == null && kg != null && kg > 0 && needRpe(c.e) && !(S.exercises[c.e.exId] || {}).bw;
       const prAsk = kg > 0 && reps === 1 && !(S.exercises[c.e.exId] || {}).bw

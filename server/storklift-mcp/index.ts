@@ -209,7 +209,7 @@ function helpers(S: any) {
   const setsText = (L: any) => !L || !Array.isArray(L.sets) || L.sets.length < 2 ? "" :
     L.sets.map((x: any) => `${x.kg != null ? F(x.kg, 2) : "?"}×${x.reps ?? "?"}${x.rpe != null ? " @" + F(x.rpe) : ""}`).join(", ");
   const logText = (e: any) => {
-    const L = e.log; if (!L) return "—";
+    const L = e.log; if (!L) return e.omit ? `pominięte${e.omit.note ? " (" + e.omit.note + ")" : ""}` : "—";
     const kg = L.kgText || (L.kg != null && L.kg > 0 ? `${F(L.kg, 2)} kg` : "masa ciała");
     return `${kg} × ${L.reps ?? e.reps ?? "?"}${L.rpe != null ? " @ RPE " + F(L.rpe) : " (bez RPE)"}${e.skip ? " · nie liczy się do e1RM" : ""}`;
   };
@@ -218,7 +218,9 @@ function helpers(S: any) {
     for (const b of S.blocks) b.weeks.forEach((w: any, wi: number) => w.days.forEach((d: any, di: number) => {
       const logged = d.entries.filter((e: any) => e.log);
       const date = logged.map((e: any) => e.log.at).filter(Boolean).sort().pop() || d.date || null;
-      out.push({ b, w, wi, d, di, date, done: d.entries.length > 0 && logged.length === d.entries.length, any: logged.length > 0 });
+      // zamknięte: wszystkie ćwiczenia z wynikiem albo pominięte, dzień pominięty (d.omit) albo blok zakończony (b.closed)
+      const done = !!b.closed || !!d.omit || (d.entries.length > 0 && d.entries.every((e: any) => e.log || e.omit));
+      out.push({ b, w, wi, d, di, date, done, any: logged.length > 0 });
     }));
     return out.sort((x, y) => (x.date || "").localeCompare(y.date || ""));
   };
@@ -231,12 +233,12 @@ function helpers(S: any) {
     }
     return best;
   };
-  const dayHeader = (x: any) => `${planName(x.b.planId)} · ${x.b.name} · tydzień ${x.wi + 1} · ${x.d.name}`;
+  const dayHeader = (x: any) => `${planName(x.b.planId)} · ${x.b.name}${x.b.closed ? " (blok zakończony)" : ""} · tydzień ${x.wi + 1} · ${x.d.name}${x.d.omit ? ` · DZIEŃ POMINIĘTY${x.d.omit.note ? " (" + x.d.omit.note + ")" : ""}` : ""}`;
   const dayTable = (x: any, withSug: boolean) => {
     const o = [`| Ćwiczenie | Plan | ${withSug ? "Sugestia aplikacji | " : ""}Wykonanie | Notatka |`, `|---|---|${withSug ? "---|" : ""}---|---|`];
     for (const e of x.d.entries) {
       let sg = "—";
-      if (withSug && !e.log) { try { const s = E.suggest(S, { b: x.b, wi: x.wi, d: x.d, di: x.di, e }); if (s && s.kg > 0) sg = `${F(s.kg, 2)} kg${s.lo != null && s.lo !== s.hi ? ` (${F(s.lo, 2)}–${F(s.hi, 2)})` : ""}`; } catch { /* brak sugestii */ } }
+      if (withSug && !e.log && !e.omit && !x.d.omit && !x.b.closed) { try { const s = E.suggest(S, { b: x.b, wi: x.wi, d: x.d, di: x.di, e }); if (s && s.kg > 0) sg = `${F(s.kg, 2)} kg${s.lo != null && s.lo !== s.hi ? ` (${F(s.lo, 2)}–${F(s.hi, 2)})` : ""}`; } catch { /* brak sugestii */ } }
       const note = [e.note ? "plan: " + e.note : "", setsText(e.log) ? "serie: " + setsText(e.log) : "", e.log && e.log.note ? e.log.note : ""].filter(Boolean).join(" / ");
       o.push(`| ${cell(exName(e.exId))} | ${cell(planText(e))} | ${withSug ? cell(sg) + " | " : ""}${cell(logText(e))} | ${cell(note)} |`);
     }
@@ -272,10 +274,10 @@ function toolSummary(S: any, updated: string) {
   const lastAny = ds.filter((x: any) => x.any).pop();
   const next = ds.find((x: any) => !x.done && x.d.entries.length && (!lastAny || (x.date || "") >= (lastAny.date || "")) && x !== lastAny) || (lastAny && !lastAny.done ? lastAny : null);
   if (next) o.push(`## Najbliższy trening`, ``, `**${h.dayHeader(next)}** · data w planie ${fd(next.d.date)}`, ``, h.dayTable(next, true), ``);
-  const recent = ds.filter((x: any) => x.any).slice(-5).reverse();
+  const recent = ds.filter((x: any) => x.any || x.d.omit).slice(-5).reverse();
   if (recent.length) {
     o.push(`## Ostatnie treningi`, ``);
-    for (const x of recent) o.push(`- ${fd(x.date)} · ${h.dayHeader(x)} · ${x.d.entries.filter((e: any) => e.log).length}/${x.d.entries.length} ćwiczeń`);
+    for (const x of recent) o.push(`- ${fd(x.date)} · ${h.dayHeader(x)} · ${x.d.entries.filter((e: any) => e.log).length}/${x.d.entries.length} ćwiczeń z wynikiem${x.d.entries.some((e: any) => !e.log && e.omit) ? `, pominięte: ${x.d.entries.filter((e: any) => !e.log && e.omit).length}` : ""}`);
     o.push(``);
   }
   const counts = new Map<string, number>();
@@ -318,9 +320,9 @@ function toolPlan(S: any, args: any) {
   if (args.tydzien) wi = Math.max(0, Math.min(b.weeks.length - 1, Number(args.tydzien) - 1));
   if (wi < 0) { wi = b.weeks.findIndex((w: any) => w.days.some((d: any) => d.entries.some((e: any) => !e.log))); if (wi < 0) wi = b.weeks.length - 1; }
   const w = b.weeks[wi];
-  const o = [`# ${h.planName(b.planId)} · ${b.name} · tydzień ${wi + 1} z ${b.weeks.length}`, ``,
+  const o = [`# ${h.planName(b.planId)} · ${b.name} · tydzień ${wi + 1} z ${b.weeks.length}${b.closed ? ` (blok zakończony ${fd(b.closed.at)}${b.closed.note ? ": " + b.closed.note : ""})` : ""}`, ``,
     `Sugestia = ciężar wyliczony przez aplikację (z e1RM dla serii na RPE, z TM dla %), zaokrąglony w dół.`, ``];
-  w.days.forEach((d: any, di: number) => o.push(`## ${d.name} · ${fd(d.date)}${d.entries.length && d.entries.every((e: any) => e.log) ? " · zrobiony" : ""}`, ``, h.dayTable({ b, w, wi, d, di }, true), ``));
+  w.days.forEach((d: any, di: number) => o.push(`## ${d.name} · ${fd(d.date)}${d.omit ? ` · pominięty${d.omit.note ? " (" + d.omit.note + ")" : ""}` : d.entries.length && d.entries.every((e: any) => e.log || e.omit) ? " · zrobiony" : ""}`, ``, h.dayTable({ b, w, wi, d, di }, true), ``));
   o.push(`Inne bloki: ${S.blocks.filter((x: any) => x !== b).map((x: any) => `${x.name} (${h.planName(x.planId)}, ${x.weeks.length} tyg.)`).join(", ") || "—"}.`);
   return o.join("\n");
 }
@@ -375,6 +377,7 @@ const TOOLS = [
 ].map((t) => ({ ...t, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, title: t.title } }));
 
 const INSTRUCTIONS = "Storklift to dziennik treningu siłowego (trójbój, RPE). Narzędzia tylko czytają dane zalogowanego użytkownika. " +
+  "Ćwiczenia i dni mogą być „pominięte” (z powodem), a bloki „zakończone” — to świadome decyzje użytkownika, nie zaległości. " +
   "Zacznij od „podsumowanie”. Pojęcia: e1RM = szacowany maks z tabeli RPE (średnia z ostatnich wiarygodnych sesji), TM = training max do planów na %, Rekord = najcięższy single. " +
   "Odpowiadaj po polsku, chyba że użytkownik pisze inaczej.";
 

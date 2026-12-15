@@ -725,3 +725,10 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 :root[data-skin="brand"] .s-ok[aria-pressed="true"] { background: #E63946; border-color: #E63946; }
 :root[data-skin="brand"] .setrow.done .input { background: var(--accent-soft); }
 :root[data-skin="brand"] .day-head .day-tog-open::after { left: 1.5rem; }
+
+/* pominięte ćwiczenie / dzień, zakończony blok (15.12.2026) */
+.omit-note { display: flex; align-items: center; justify-content: space-between; gap: 0.625rem; padding: 0.625rem 0.875rem; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-2); font-size: 0.875rem; }
+.day > .omit-note { border-radius: 0; border-bottom: 1px solid var(--line); }
+.omit-note .mini-btn { flex: none; color: var(--ink); }
+.res-kg.omit-tag { font-style: italic; }
+:root[data-skin="brand"] .day-st.sk { background: var(--surface-2); border-color: var(--line); color: var(--muted); }

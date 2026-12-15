@@ -577,7 +577,7 @@
     let wi = 0;
     b.weeks.forEach((w, i) => { if (w.days.some((d) => d.entries.some((e) => e.log))) wi = i; });
     const w = b.weeks[wi];
-    const allDone = w && w.days.every((d) => d.entries.every((e) => e.log));
+    const allDone = w && w.days.every((d) => dClosed(b, d));
     if (allDone && b.weeks[wi + 1]) wi++;
     ui.wi = wi;
   }
@@ -688,7 +688,7 @@
     const dates = b.weeks.flatMap((x) => x.days.map((d) => d.date)).filter(Boolean).sort();
     const range = dates.length ? `${fmtDate(dates[0], false)} – ${fmtDate(dates[dates.length - 1], false)}` : "";
     const chips = b.weeks.map((wk, i) => {
-      const done = wk.days.length && wk.days.every((d) => d.entries.length && d.entries.every((e) => e.log));
+      const done = wk.days.length && wk.days.every((d) => dClosed(null, d));
       return `<button class="chip" aria-pressed="${i === ui.wi}" data-act="week" data-i="${i}">T${i + 1}${done ? '<span class="dot" aria-label="ukończony"></span>' : ""}</button>`;
     }).join("");
     const top = `<div class="top">
@@ -708,23 +708,24 @@
     const days = w ? w.days.map((d, di) => (openDays.has(d.id) ? viewDay(b, ui.wi, d, di, true) : viewDayRow(b, ui.wi, d, di, nx))).join("") : "";
     const empty = !w || !w.days.length ? `<div class="card empty"><div class="big">Pusty tydzień</div><button class="btn primary" data-act="addDay">Dodaj dzień</button></div>` : "";
     // pasek tygodnia (widok A, wybór Pawła 02.12.2026): ile dni tygodnia zrobionych
-    const wDone = w ? w.days.filter((d) => d.entries.length && d.entries.every((e) => e.log)).length : 0;
+    const wDone = w ? w.days.filter((d) => dClosed(b, d)).length : 0;
     const wbar = w && w.days.length ? `<div class="wk-prog"><div class="wk-prog-t"><span>Tydzień ${ui.wi + 1}</span><span><b>${wDone}</b> z ${w.days.length} ${plural(w.days.length, "treningu", "treningów", "treningów")}</span></div><div class="wk-prog-bar"><i style="width:${Math.round(wDone / w.days.length * 100)}%"></i></div></div>` : "";
-    return top + `<div class="stack">${wbar}${days}${empty}
+    const closedBar = b.closed ? `<div class="omit-note"><span><b>Blok zakończony</b> · ${esc(fmtDate(b.closed.at))}${b.closed.note ? ` · ${esc(b.closed.note)}` : ""}</span><button class="mini-btn" data-act="blockSummary">Podsumowanie</button></div>` : "";
+    return top + `<div class="stack">${closedBar}${wbar}${days}${empty}
       <div class="links-row"><button class="btn" data-act="plans">Moje treningi i gotowe plany</button></div></div>`;
   }
 
   // ---- Start: najbliższy trening, ten tydzień, Gniazdo (na razie zapowiedź)
   /** Najbliższy dzień do zrobienia w bieżącym bloku: pierwszy niedokończony (z wpisami), licząc od tygodnia z dzisiejszą datą. */
   function nextDay() {
-    const b = block(); if (!b) return null;
+    const b = block(); if (!b || b.closed) return null;
     const t = today();
     let wi0 = b.weeks.findIndex((w) => w.days.some((d) => d.date && d.date >= t));
     if (wi0 < 0) wi0 = Math.max(0, b.weeks.length - 1);
     // cofnij się, jeśli we wcześniejszym tygodniu został dzień rozpoczęty, ale niedokończony
     for (let wi = 0; wi < b.weeks.length; wi++) for (let di = 0; di < b.weeks[wi].days.length; di++) {
-      const d = b.weeks[wi].days[di], n = d.entries.length, done = d.entries.filter((e) => e.log).length;
-      if (!n || done === n) continue;
+      const d = b.weeks[wi].days[di], n = d.entries.length, done = d.entries.filter(eDone).length;
+      if (!n || done === n || d.omit) continue;
       if (wi < wi0 && done === 0) continue;
       return { b, wi, di, d, n, done };
     }
@@ -899,18 +900,18 @@
     } else {
       hero = `<div class="home-hero">
         <div class="home-brand"><span>Stork<b>lift</b></span><span>${esc(fmtDate(t))}</span></div>
-        <div class="home-next"><span class="home-k">${esc(p.name)}</span><span class="home-t">Blok zrobiony</span>
-          <span class="home-s">Dodaj kolejny tydzień albo nowy blok.</span></div>
-        <button class="btn primary home-go" data-act="tab" data-tab="train">Przejdź do planu</button></div>`;
+        <div class="home-next"><span class="home-k">${esc(p.name)}</span><span class="home-t">${block() && block().closed ? "Blok zakończony" : "Blok zrobiony"}</span>
+          <span class="home-s">${block() && block().closed ? "Zacznij nowy blok albo wybierz inny trening." : "Dodaj kolejny tydzień albo nowy blok."}</span></div>
+        ${block() && block().closed ? `<button class="btn primary home-go" data-act="newBlock">Nowy blok</button>` : `<button class="btn primary home-go" data-act="tab" data-tab="train">Przejdź do planu</button>`}</div>`;
     }
     // ten tydzień: tydzień bloku z najbliższym treningiem
     const b = nx ? nx.b : block();
     const w = b && b.weeks[nx ? nx.wi : Math.max(0, b.weeks.length - 1)];
     let week = "";
     if (w) {
-      const daysDone = w.days.filter((d) => d.entries.length && d.entries.every((e) => e.log)).length;
+      const daysDone = w.days.filter((d) => dClosed(b, d)).length;
       let sets = 0, setsPlan = 0;
-      for (const d of w.days) for (const e of d.entries) { const n = planSets(e); setsPlan += n; if (e.log) sets += n; }
+      for (const d of w.days) for (const e of d.entries) { const n = planSets(e); if (e.log) { sets += n; setsPlan += n; } else if (!e.omit && !d.omit && !b.closed) setsPlan += n; }
       const ch = weekE1rmChange(w);
       const chTxt = ch ? `${ch.sum >= 0 ? "+" : "−"}${F(Math.abs(ch.sum), 1)}` : "–";
       const chCls = ch ? (ch.sum > 0 ? "up" : ch.sum < 0 ? "down" : "") : "";
@@ -949,7 +950,7 @@
   // serie dnia: zrobione (z wyniku) / zaplanowane
   function daySets(d) {
     let done = 0, plan = 0;
-    for (const e of d.entries) { const n = planSets(e); plan += n; if (e.log) done += Array.isArray(e.log.sets) && e.log.sets.length ? e.log.sets.length : n; else if (e.wip && e.wip.sets) done += e.wip.sets.length; }
+    for (const e of d.entries) { if (!e.log && e.omit) continue; const n = planSets(e); plan += n; if (e.log) done += Array.isArray(e.log.sets) && e.log.sets.length ? e.log.sets.length : n; else if (e.wip && e.wip.sets) done += e.wip.sets.length; }
     return { done, plan: Math.max(plan, done) };
   }
   function viewWorkout(c) {
@@ -1138,7 +1139,7 @@
       cmp.push({ name: exName(e.exId), kg: Number(e.log.kg), reps: e.log.reps, prevKg: prev && Number(prev.log.kg) > 0 ? Number(prev.log.kg) : null, prevReps: prev ? prev.log.reps : null });
     }
     const nv = vids.filter((v) => v.d === c.d.id).length;
-    return { bid: c.b.id, wi: c.wi, di: c.di, name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, legs, cmp, nv, done: c.d.entries.filter((e) => e.log).length, n: c.d.entries.length };
+    return { bid: c.b.id, wi: c.wi, di: c.di, name: c.d.name, ms: Date.now() - WK.t0, sets, vol, recs, legs, cmp, nv, done: c.d.entries.filter((e) => e.log).length, om: c.d.entries.filter((e) => !e.log && e.omit).length, n: c.d.entries.length };
   }
   function viewSummary() {
     const s = ui.summary;
@@ -1146,7 +1147,7 @@
     const recs = s.recs.length ? `<div class="wk-rec"><span class="wk-live">${s.recs.length === 1 ? "Nowy rekord" : "Nowe rekordy"}</span>${s.recs.map((r) => `<b>${esc(r)}</b>`).join("")}</div>` : "";
     return `<div class="stack wk-sum">
       <div class="sum-hero"><img src="${STORK}" alt=""><div><div class="wk-done">Trening zakończony</div><h2 class="wk-sum-t">${esc(s.name)}</h2>
-        <p class="sum-sub">${s.legs ? "Nogi zaliczone. Nie jesteś bocianem." : "Dobra robota."}${s.done < s.n ? ` Zapisane ćwiczenia: ${s.done} z ${s.n}.` : ""}</p></div></div>
+        <p class="sum-sub">${s.legs ? "Nogi zaliczone. Nie jesteś bocianem." : "Dobra robota."}${s.done < s.n ? ` Zapisane ćwiczenia: ${s.done} z ${s.n}${s.om ? `, pominięte: ${s.om}` : ""}.` : ""}</p></div></div>
       <div class="wk-kpis"><div class="card"><b class="num">${fmtDur(s.ms)}</b><span>czas</span></div><div class="card"><b class="num">${s.sets}</b><span>${s.sets === 1 ? "seria" : s.sets % 10 >= 2 && s.sets % 10 <= 4 && (s.sets % 100 < 10 || s.sets % 100 >= 20) ? "serie" : "serii"}</span></div><div class="card"><b class="num">${vol}</b><span>objętość</span></div></div>
       ${recs}
       ${s.cmp && s.cmp.length ? `<div class="card"><div class="label">W porównaniu z poprzednim razem</div>${s.cmp.map((x) => {
@@ -1180,11 +1181,13 @@
   }
   function wkAskFinish(always) {
     const c = wkCtx(); if (!c) { wkFinishNow(); return; }
-    const left = c.d.entries.filter((e) => !e.log).length;
     const part = c.d.entries.filter((e) => !e.log && e.wip && e.wip.sets && e.wip.sets.length).length;
-    if (!left && !always) { wkFinishNow(); return; }
-    openSheet(`<div><h3>Zakończyć trening?</h3><div class="sub">${!left ? "Wszystkie ćwiczenia zapisane. Zobaczysz podsumowanie." : left === c.d.entries.length ? "Nie zapisałeś jeszcze żadnego wyniku." : `Bez wyniku: ${left} z ${c.d.entries.length} ${c.d.entries.length === 1 ? "ćwiczenia" : "ćwiczeń"}. Możesz je uzupełnić później w planie.`}${part ? ` Odhaczone serie (${part === 1 ? "1 ćwiczenie" : part + " ćwiczenia"}) zapiszą się jako wynik.` : ""}</div></div>
-      <button class="btn primary" data-act="wkFinishYes">Zakończ trening</button>
+    const left = c.d.entries.filter((e) => !eDone(e) && !(e.wip && e.wip.sets && e.wip.sets.length)).length;
+    if (!left && !part && !always) { wkFinishNow(); return; }
+    openSheet(`<div><h3>Zakończyć trening?</h3><div class="sub">${!left ? "Wszystkie ćwiczenia zapisane. Zobaczysz podsumowanie." : left === c.d.entries.length ? "Nie zapisałeś jeszcze żadnego wyniku." : `Bez wyniku: ${left} z ${c.d.entries.length} ${c.d.entries.length === 1 ? "ćwiczenia" : "ćwiczeń"}.`}${part ? ` Odhaczone serie (${part === 1 ? "1 ćwiczenie" : part + " ćwiczenia"}) zapiszą się jako wynik.` : ""}</div></div>
+      ${left ? `<label class="field"><span>Dlaczego pomijasz? <span class="muted small">(nieobowiązkowe)</span></span><input class="input" id="wk-omit-note" placeholder="np. ból barku, brak sprzętu, brak czasu"></label>
+      <button class="btn primary" data-act="wkFinishOmit">Zakończ i pomiń pozostałe (${left})</button>
+      <button class="btn" data-act="wkFinishYes">Zakończ, uzupełnię później</button>` : `<button class="btn primary" data-act="wkFinishYes">Zakończ trening</button>`}
       <button class="btn" data-act="wkStay">Wróć do treningu</button>`);
   }
   setInterval(() => { const t = document.getElementById("wk-time"); if (t && WK) t.textContent = fmtDur(Date.now() - WK.t0); restTick(); }, 1000);
@@ -1194,6 +1197,7 @@
   // Domyślne czasy osobno dla bojów głównych (ćwiczenia startowe / T1 / main) i pozostałych; ostatni wybór zostaje w ustawieniach.
   // ta sama ikona zegara co „Minutnik” w dolnym pasku
   const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const DASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M7 12h10"/></svg>';
   const CLOCK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>`;
   const REST_MAIN = [90, 120, 180, 240, 300], REST_ACC = [45, 60, 90, 120, 180];
   const restDef = (main) => Number(main ? S.settings.restMain : S.settings.restAcc) || (main ? 180 : 90);
@@ -1207,7 +1211,7 @@
   // ćwiczenie, które teraz robisz: pierwsze bez wyniku w dniu treningu (gdy wszystko zapisane: ostatnie)
   function restCurrent() {
     const c = wkCtx(); if (!c) return null;
-    return c.d.entries.find((x) => !x.log) || c.d.entries[c.d.entries.length - 1] || null;
+    return c.d.entries.find((x) => !eDone(x)) || c.d.entries[c.d.entries.length - 1] || null;
   }
   function restStart(e) {
     if (!WK) return;
@@ -1310,20 +1314,26 @@
   }
 
   const openDays = new Set();
+  // pominięte ćwiczenie (entry.omit), pominięty dzień (day.omit), zakończony blok (block.closed) — decyzja Pawła 15.12.2026:
+  // zamykają plan bez wyniku, z nieobowiązkową notatką „dlaczego”; można cofnąć. Do e1RM i progresji liczą się tylko wyniki.
+  const eDone = (e) => !!(e.log || e.omit);
+  const dClosed = (b, d) => !!(b && b.closed) || !!d.omit || (d.entries.length > 0 && d.entries.every(eDone));
   function viewDayRow(b, wi, d, di, nx) {
-    const total = d.entries.length, done = d.entries.filter((e) => e.log).length;
+    const total = d.entries.length, done = d.entries.filter(eDone).length;
     const wipN = d.entries.reduce((n, e) => n + (!e.log && e.wip && e.wip.sets ? 1 : 0), 0);
-    const st = !total ? "brak ćwiczeń" : done === total ? "zrobiony" : done || wipN ? `${done}/${total} ćwiczeń` : `${total} ${plural(total, "ćwiczenie", "ćwiczenia", "ćwiczeń")}`;
+    const logged = d.entries.filter((e) => e.log).length;
+    const st = d.omit ? "pominięty" + (d.omit.note ? ": " + d.omit.note : "") : !total ? "brak ćwiczeń" : done === total ? (logged === total ? "zrobiony" : logged ? `zrobiony, pominięte ${total - logged}` : "pominięty") : b.closed ? (logged ? `${logged}/${total} ćwiczeń · blok zakończony` : "nie zrobiony · blok zakończony") : done || wipN ? `${done}/${total} ćwiczeń` : `${total} ${plural(total, "ćwiczenie", "ćwiczenia", "ćwiczeń")}`;
+    const stCls = d.omit || (total && done === total && !logged) || (b.closed && done < total) ? " sk" : total && done === total ? " ok" : "";
     const when = d.date === today() ? "dziś" : fmtDate(d.date);
     const isNext = !WK && nx && nx.b.id === b.id && nx.wi === wi && nx.di === di;
     return `<section class="day day-c ${dayClass(di)}${isNext ? " next" : ""}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
       <div class="day-row"><button class="day-tog" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="false">
-        <span class="day-st${total && done === total ? " ok" : isNext ? " nx" : ""}" aria-hidden="true">${CHECK_ICON}</span><span class="day-row-t"><b>${esc(d.name)}</b><span class="${total && done === total ? "ok" : ""}">${esc(st)}${when ? " · " + esc(when) : ""}</span></span><span class="chev" aria-hidden="true">›</span></button>
+        <span class="day-st${stCls || (isNext ? " nx" : "")}" aria-hidden="true">${stCls === " sk" ? DASH_ICON : CHECK_ICON}</span><span class="day-row-t"><b>${esc(d.name)}</b><span class="${stCls === " ok" ? "ok" : ""}">${esc(st)}${when ? " · " + esc(when) : ""}</span></span><span class="chev" aria-hidden="true">›</span></button>
         ${isNext ? `<button class="btn primary day-go" data-act="wkGo" ${refAttr(b, wi, di)}>Zacznij</button>` : ""}</div>
     </section>`;
   }
   function viewDay(b, wi, d, di, collapsible) {
-    const total = d.entries.length, done = d.entries.filter((e) => e.log).length;
+    const total = d.entries.length, done = d.entries.filter(eDone).length, closed = dClosed(b, d);
     const groups = [];
     d.entries.forEach((e, ei) => {
       const g = groups[groups.length - 1];
@@ -1337,12 +1347,13 @@
       return `<div class="exg"><div class="exg-name">${esc(exName(g.exId))}${fam}</div>${rows}</div>`;
     }).join("");
     return `<section class="day ${dayClass(di)}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
-      <div class="day-head">${total && done === total ? `<span class="day-st ok" aria-label="zrobiony">${CHECK_ICON}</span>` : ""}${collapsible ? `<button class="day-title day-tog-open" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="true"><span class="chev open" aria-hidden="true">›</span>${esc(d.name)}</button>` : `<span class="day-title">${esc(d.name)}</span>`}<span class="day-date">${esc(fmtDate(d.date))}</span>
+      <div class="day-head">${d.omit ? `<span class="day-st sk" aria-label="pominięty">${DASH_ICON}</span>` : total && done === total ? `<span class="day-st ok" aria-label="zrobiony">${CHECK_ICON}</span>` : ""}${collapsible ? `<button class="day-title day-tog-open" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="true"><span class="chev open" aria-hidden="true">›</span>${esc(d.name)}</button>` : `<span class="day-title">${esc(d.name)}</span>`}<span class="day-date">${esc(fmtDate(d.date))}</span>
         <span class="day-count">${done}/${total}</span>
         <button class="icon-btn" data-act="dayMenu" ${refAttr(b, wi, di)} aria-label="Opcje dnia">⋯</button></div>
+      ${d.omit ? `<div class="omit-note"><span><b>Dzień pominięty</b>${d.omit.note ? ` · ${esc(d.omit.note)}` : ""}</span><button class="mini-btn" data-act="dayUnomit" ${refAttr(b, wi, di)}>Cofnij</button></div>` : ""}
       ${body || `<div class="exg"><p class="muted small">Brak ćwiczeń w tym dniu.</p></div>`}
       <div class="day-foot"><button class="day-add" data-act="addEntry" ${refAttr(b, wi, di)}>+ Dodaj ćwiczenie</button>
-        ${!WK && total && done < total ? `<button class="day-start" data-act="wkGo" ${refAttr(b, wi, di)}>Zacznij trening ›</button>` : ""}</div>
+        ${!WK && total && !closed ? `<button class="day-start" data-act="wkGo" ${refAttr(b, wi, di)}>Zacznij trening ›</button>` : ""}</div>
     </section>`;
   }
 
@@ -1364,6 +1375,8 @@
       else if (ev.over) pill = `<span class="pill warn">RPE +${F(ev.over)} ponad plan</span>`;
       else if (ev.under) pill = `<span class="pill info">lżej o ${F(ev.under)} RPE</span>`;
       right = `<div class="res"><span class="res-kg num">${kgTxt}</span><span class="res-sub">${parts.join(" · ")}</span>${pill}</div>`;
+    } else if (e.omit || d.omit || b.closed) {
+      right = `<div class="res"><span class="res-kg none omit-tag">${e.omit || d.omit ? "pominięte" : "nie zrobione"}</span>${e.omit && e.omit.note ? `<span class="res-sub">${esc(e.omit.note)}</span>` : ""}</div>`;
     } else {
       const s = E.suggest(S, { b, wi, d, di, e });
       const wipN = e.wip && Array.isArray(e.wip.sets) ? e.wip.sets.length : 0;
@@ -1966,7 +1979,8 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       <label class="field"><span>Notatka</span><textarea class="input" id="f-note" rows="2" placeholder="Jak poszło?">${esc(e.log && e.log.note || "")}</textarea></label>
       ${(S.exercises[e.exId] || {}).bw ? "" : `<label class="check"><input type="checkbox" id="f-skip" ${e.skip ? "checked" : ""}> Nie licz tego wyniku do e1RM (np. słaby dzień, choroba, ból)</label>`}
       <div class="btn-row"><button class="btn primary" data-act="saveLog" ${refAttr(b, wi, di, ref.e)}>Zapisz wynik</button></div>
-      <div class="btn-row">${e.log ? `<button class="btn danger" data-act="clearLog" ${refAttr(b, wi, di, ref.e)}>Usuń wynik</button>` : ""}<button class="btn" data-act="editEntry" ${refAttr(b, wi, di, ref.e)}>Edytuj plan</button></div>
+      <div class="btn-row">${e.log ? `<button class="btn danger" data-act="clearLog" ${refAttr(b, wi, di, ref.e)}>Usuń wynik</button>` : e.omit ? `<button class="btn" data-act="entryUnomit" ${refAttr(b, wi, di, ref.e)}>Cofnij pominięcie</button>` : `<button class="btn" data-act="entryOmit" ${refAttr(b, wi, di, ref.e)}>Pomiń ćwiczenie</button>`}<button class="btn" data-act="editEntry" ${refAttr(b, wi, di, ref.e)}>Edytuj plan</button></div>
+      ${!e.log && !e.omit ? `<p class="small muted" style="margin:0">„Pomiń ćwiczenie” zamyka je bez wyniku; notatka wyżej zapisze się jako powód.</p>` : e.omit ? `<p class="small muted" style="margin:0">Pominięte${e.omit.note ? `: „${esc(e.omit.note)}”` : ""}. Zapisanie wyniku też cofa pominięcie.</p>` : ""}
     `, {
       replace: !!replace,
       mount(root) {
@@ -2365,7 +2379,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
   function sheetBlocks() {
     const rows = planBlocks().sort(byStartDesc).map((b) => {
       const n = b.weeks.reduce((a, w) => a + w.days.reduce((x, d) => x + d.entries.filter((e) => e.log).length, 0), 0);
-      return `<button class="list-row" data-act="pickBlock" data-id="${esc(b.id)}"><div><div class="t">${esc(b.name)}${b.id === ui.blockId ? " · wybrany" : ""}</div><div class="s">${esc(fmtDate(b.start, false))} · ${b.weeks.length} tyg. · ${n} wyników</div></div><span class="muted">›</span></button>`;
+      return `<button class="list-row" data-act="pickBlock" data-id="${esc(b.id)}"><div><div class="t">${esc(b.name)}${b.id === ui.blockId ? " · wybrany" : ""}${b.closed ? " · zakończony" : ""}</div><div class="s">${esc(fmtDate(b.start, false))} · ${b.weeks.length} tyg. · ${n} wyników</div></div><span class="muted">›</span></button>`;
     }).join("");
     openSheet(`<div><h3>Bloki</h3><div class="sub">${esc((plan() || {}).name || "")}</div></div><div>${rows || '<p class="muted">Brak bloków.</p>'}</div>
       <div class="btn-row"><button class="btn primary" data-act="newBlock">+ Nowy blok</button>${block() ? `<button class="btn" data-act="blockSettings">Ustawienia bloku</button>` : ""}</div>`);
@@ -2597,6 +2611,48 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       <div class="banner bad"><div>Usunięcie treningu kasuje ${nb} ${nb === 1 ? "blok" : "bloków"} z planem i wynikami. Najpierw możesz pobrać kopię w zakładce Więcej.</div>
         <div class="btn-row"><button class="btn danger" data-act="deletePlan">Usuń trening na zawsze</button></div></div>`);
   }
+  // podsumowanie bloku (przy zakończeniu i na żądanie): treningi zrobione / pominięte / niezrobione, serie, objętość, e1RM bojów
+  function blockStats(b) {
+    let dDone = 0, dOmit = 0, dLeft = 0, eLog = 0, eOmit = 0, eLeft = 0, sets = 0, vol = 0;
+    const dates = [];
+    for (const w of b.weeks) for (const d of w.days) {
+      const logged = d.entries.filter((e) => e.log);
+      if (d.omit) dOmit++; else if (d.entries.length && d.entries.every(eDone)) { if (logged.length) dDone++; else dOmit++; } else if (logged.length) dDone++; else dLeft++;
+      for (const e of d.entries) {
+        if (e.log) {
+          eLog++; const L = e.log;
+          if (L.at) dates.push(L.at);
+          const rows = Array.isArray(L.sets) && L.sets.length > 1 ? L.sets : null;
+          if (rows) for (const x of rows) { sets++; if (Number(x.kg) > 0 && Number(x.reps) > 0) vol += x.kg * x.reps; }
+          else { const n = planSets(e), reps = L.reps != null ? L.reps : E.targetReps(e) || 0; sets += n; if (Number(L.kg) > 0) vol += L.kg * reps * n; }
+        } else if (e.omit || d.omit) eOmit++; else eLeft++;
+      }
+    }
+    dates.sort();
+    const first = blockFirstDate(b) || dates[0] || null, last = dates[dates.length - 1] || null;
+    const lifts = [];
+    for (const id of Object.keys(S.exercises)) {
+      const x = S.exercises[id]; if (!x.comp || x.bw) continue;
+      if (!b.weeks.some((w) => w.days.some((d) => d.entries.some((e) => e.exId === id && e.log)))) continue;
+      const before = first ? E.analyze(S, id, { before: first }).current : null;
+      const after = E.analyze(S, id, { before: last ? E.addDays(last, 1) : undefined }).current;
+      lifts.push({ name: x.name, before: before ? before.value : null, after: after ? after.value : null });
+    }
+    return { dDone, dOmit, dLeft, eLog, eOmit, eLeft, sets, vol, first, last, lifts };
+  }
+  function sheetBlockSummary(b) {
+    b = b || block(); if (!b) return;
+    const st = blockStats(b);
+    const vol = st.vol >= 1000 ? `${F(st.vol / 1000, 1)} t` : st.vol > 0 ? `${F(Math.round(st.vol))} kg` : "–";
+    const lifts = st.lifts.map((x) => { const d = x.before != null && x.after != null ? x.after - x.before : null;
+      return `<div class="sess"><div><b>${esc(x.name)}</b><div class="small muted">e1RM ${x.before != null ? F(x.before) + " → " : ""}${x.after != null ? F(x.after) + " kg" : "–"}</div></div>${d != null ? `<span class="pill ${d >= 0 ? "info" : "warn"}">${d >= 0 ? "+" : "−"}${F(Math.abs(d))} kg</span>` : ""}</div>`; }).join("");
+    openSheet(`<div><h3>${esc(b.name)}</h3><div class="sub">${b.closed ? `Zakończony ${esc(fmtDate(b.closed.at))}` : "W trakcie"}${st.first ? ` · od ${esc(fmtDate(st.first))}` : ""}${st.last ? ` · ostatni wynik ${esc(fmtDate(st.last))}` : ""}</div></div>
+      ${b.closed && b.closed.note ? `<p class="small" style="margin:0">„${esc(b.closed.note)}”</p>` : ""}
+      <div class="wk-kpis"><div class="card"><b class="num">${st.dDone}</b><span>treningi zrobione</span></div><div class="card"><b class="num">${st.dOmit}</b><span>pominięte</span></div><div class="card"><b class="num">${st.dLeft}</b><span>niezrobione</span></div></div>
+      <div class="wk-kpis"><div class="card"><b class="num">${st.eLog}</b><span>ćwiczeń z wynikiem</span></div><div class="card"><b class="num">${st.sets}</b><span>serii</span></div><div class="card"><b class="num">${vol}</b><span>objętość</span></div></div>
+      ${lifts ? `<div class="card"><div class="label">Boje startowe w bloku</div>${lifts}</div>` : ""}
+      ${!b.closed ? `<p class="small muted" style="margin:0">Blok zamkniesz w Ustawieniach bloku → „Zakończ blok”.</p>` : ""}`);
+  }
   function sheetBlockSettings() {
     const b = block(); if (!b) return;
     openSheet(`<div><h3>${esc(b.name)}</h3></div>
@@ -2607,6 +2663,12 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
         <label class="check"><input type="checkbox" id="bs-after" checked> Przesuń też kolejne bloki tego treningu</label>
         <span class="small muted">Wszystkie dni bloku (i daty zapisanych wyników) przesuną się o tę samą liczbę dni.</span></div>
       <div class="btn-row"><button class="btn" data-act="shiftBlock">Przesuń daty</button></div>
+      ${b.closed ? `<div class="card" style="display:grid;gap:8px"><div class="label">Blok zakończony · ${esc(fmtDate(b.closed.at))}</div>${b.closed.note ? `<p class="small" style="margin:0">„${esc(b.closed.note)}”</p>` : ""}
+        <div class="btn-row"><button class="btn" data-act="blockSummary">Podsumowanie bloku</button><button class="btn" data-act="blockReopen">Wznów blok</button></div></div>`
+        : `<div class="card" style="display:grid;gap:8px"><div class="label">Zakończ blok</div>
+        <p class="small muted" style="margin:0">Nie robisz go dalej? Blok zostanie zamknięty i podliczony. Niezrobione dni zostaną w planie jako niewykonane, wyniki zostają. Możesz go później wznowić.</p>
+        <label class="field"><span>Dlaczego? <span class="muted small">(nieobowiązkowe)</span></span><input class="input" id="bs-close-note" placeholder="np. zmiana planu, kontuzja, zawody"></label>
+        <div class="btn-row"><button class="btn" data-act="blockClose">Zakończ blok</button></div></div>`}
       <div class="banner bad"><div>Usunięcie bloku kasuje jego plan i wszystkie wyniki. Najpierw możesz pobrać kopię w zakładce Więcej.</div>
         <div class="btn-row"><button class="btn danger" data-act="deleteBlock">Usuń blok na zawsze</button></div></div>`);
   }
@@ -2681,6 +2743,11 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       <label class="field"><span>Data</span><input class="input" id="dm-date" type="date" value="${esc(c.d.date || "")}"></label></div>
       <label class="check"><input type="checkbox" id="dm-all" checked> Zmień nazwę tego dnia we wszystkich tygodniach bloku</label>
       <div class="btn-row"><button class="btn primary" data-act="saveDay" ${refAttr(c.b, c.wi, c.di)}>Zapisz</button><button class="btn" data-act="shareDay" ${refAttr(c.b, c.wi, c.di)}>Udostępnij dzień</button></div>
+      ${c.d.omit ? `<div class="card" style="display:grid;gap:8px"><div class="label">Dzień pominięty${c.d.omit.at ? " · " + esc(fmtDate(c.d.omit.at)) : ""}</div>${c.d.omit.note ? `<p class="small" style="margin:0">„${esc(c.d.omit.note)}”</p>` : ""}<div class="btn-row"><button class="btn" data-act="dayUnomit" ${refAttr(c.b, c.wi, c.di)}>Cofnij pominięcie</button></div></div>`
+        : `<div class="card" style="display:grid;gap:8px"><div class="label">Pomiń dzień</div>
+        <p class="small muted" style="margin:0">Dzień wypada? Pominięty dzień jest zamknięty: aplikacja nie będzie Cię na niego kierować. Zapisane wyniki zostają.</p>
+        <label class="field"><span>Dlaczego? <span class="muted small">(nieobowiązkowe)</span></span><input class="input" id="dm-omit" placeholder="np. choroba, wyjazd, brak czasu"></label>
+        <div class="btn-row"><button class="btn" data-act="dayOmit" ${refAttr(c.b, c.wi, c.di)}>Pomiń dzień</button></div></div>`}
       <div class="banner bad"><div>Usunięcie dnia kasuje jego ćwiczenia i wyniki w tym tygodniu.</div><div class="btn-row"><button class="btn danger" data-act="deleteDay" ${refAttr(c.b, c.wi, c.di)}>Usuń dzień</button></div></div>`);
   }
 
@@ -3558,6 +3625,47 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     restPerm() { if (LN) { LN.requestPermissions().then(lnRefresh).catch(() => { }); return; } try { Notification.requestPermission().then(() => render()); } catch { } },
     restExact() { if (LN && LN.changeExactNotificationSetting) LN.changeExactNotificationSetting().then(lnRefresh).catch(() => { }); },
     wkFinishYes() { wkFinishNow(); },
+    wkFinishOmit() {
+      const c = wkCtx(); if (!c) { wkFinishNow(); return; }
+      const note = ($("#wk-omit-note") && $("#wk-omit-note").value.trim()) || null;
+      wkFlushWip(c);
+      for (const e of c.d.entries) if (!eDone(e)) e.omit = { note, at: today() };
+      Store.touchBlock(c.b.id);
+      wkFinishNow();
+    },
+    entryOmit(el) {
+      const c = ctxOf(refFrom(el)); if (!c.e || c.e.log) return;
+      const note = ($("#f-note") && $("#f-note").value.trim()) || null;
+      c.e.omit = { note, at: today() }; delete c.e.wip;
+      Store.touchBlock(c.b.id); closeSheet(); toast("Pominięto ćwiczenie."); render();
+    },
+    entryUnomit(el) {
+      const c = ctxOf(refFrom(el)); if (!c.e) return;
+      delete c.e.omit; Store.touchBlock(c.b.id); closeSheet(); toast("Cofnięto pominięcie."); render();
+    },
+    dayOmit(el) {
+      const c = ctxOf(refFrom(el)); if (!c.d) return;
+      const note = ($("#dm-omit") && $("#dm-omit").value.trim()) || null;
+      c.d.omit = { note, at: today() };
+      if (WK && WK.d === c.d.id) { WK = null; restArm(); wkSave(); }
+      Store.touchBlock(c.b.id); closeSheet(); toast("Dzień pominięty. Następny trening: kolejny dzień planu."); render();
+    },
+    dayUnomit(el) {
+      const c = ctxOf(refFrom(el)); if (!c.d) return;
+      delete c.d.omit; Store.touchBlock(c.b.id); closeSheet(true); toast("Cofnięto pominięcie dnia."); render();
+    },
+    blockClose() {
+      const b = block(); if (!b) return;
+      const note = ($("#bs-close-note") && $("#bs-close-note").value.trim()) || null;
+      b.closed = { at: today(), note };
+      if (WK && WK.b === b.id) { WK = null; restArm(); wkSave(); }
+      Store.touchBlock(b.id); closeSheet(true); render(); sheetBlockSummary(b);
+    },
+    blockReopen() {
+      const b = block(); if (!b) return;
+      delete b.closed; Store.touchBlock(b.id); closeSheet(true); toast("Blok wznowiony."); render();
+    },
+    blockSummary() { sheetBlockSummary(); },
     async claudeCopy() {
       try { await navigator.clipboard.writeText(MCP_URL); toast("Skopiowano adres łącznika."); }
       catch { const el = $("#mcp-url"); if (el) { el.focus(); el.select(); } toast("Zaznaczyłem adres — skopiuj go."); }
@@ -3731,12 +3839,12 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
         if (rows.length) c.e.log.sets = [...rows, { kg, reps: c.e.log.reps, rpe }];
       }
       if (prevKgText) c.e.log.kgText = prevKgText;
-      delete c.e.ok; delete c.e.wip;
+      delete c.e.ok; delete c.e.wip; delete c.e.omit;
       if ($("#f-skip") && $("#f-skip").checked) c.e.skip = true; else delete c.e.skip;
       Store.touchBlock(c.b.id);
       closeSheet();
       // tryb treningu: po zapisie rusza przerwa (chyba że to było ostatnie ćwiczenie dnia)
-      if (WK && c.d.id === WK.d && S.settings.restAuto !== false && c.d.entries.some((x) => !x.log)) { restStart(c.e); restBeepPrime(); render(); }
+      if (WK && c.d.id === WK.d && S.settings.restAuto !== false && c.d.entries.some((x) => !eDone(x))) { restStart(c.e); restBeepPrime(); render(); }
       const flag = flaggedEntries().get(c.e.id);
       const noRpe = rpe == null && kg != null && kg > 0 && needRpe(c.e) && !(S.exercises[c.e.exId] || {}).bw;
       const prAsk = kg > 0 && reps === 1 && !(S.exercises[c.e.exId] || {}).bw
