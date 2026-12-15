@@ -648,6 +648,17 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .sum-hero .wk-done { color: #57C98B; }
 .sum-hero .wk-sum-t { color: #F8F9FA; }
 .sum-sub { margin: 4px 0 0; font-size: 0.875rem; color: #C9CCD2; }
+/* Start w trybie jasnym: białe karty zamiast czarnych, logo w czarnej ramce, bocian w czarnym kole (prośba Pawła 15.12.2026); ciemny bez zmian */
+:root[data-skin="brand"][data-theme="light"] .home-hero, :root[data-skin="brand"][data-theme="light"] .stork-card { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+:root[data-skin="brand"][data-theme="light"] .home-brand, :root[data-skin="brand"][data-theme="light"] .home-k, :root[data-skin="brand"][data-theme="light"] .home-s, :root[data-skin="brand"][data-theme="light"] .stork-card span { color: var(--muted); }
+:root[data-skin="brand"][data-theme="light"] .home-brand > span:first-of-type { color: var(--ink); border: 2px solid #121316; border-radius: var(--r-sm); padding: 0.125rem 0.5rem; }
+:root[data-skin="brand"][data-theme="light"] .stork-card img { background: #121316; border-radius: 50%; padding: 0.375rem; }
+@media (prefers-color-scheme: light) {
+  :root[data-skin="brand"]:not([data-theme="dark"]) .home-hero, :root[data-skin="brand"]:not([data-theme="dark"]) .stork-card { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+  :root[data-skin="brand"]:not([data-theme="dark"]) .home-brand, :root[data-skin="brand"]:not([data-theme="dark"]) .home-k, :root[data-skin="brand"]:not([data-theme="dark"]) .home-s, :root[data-skin="brand"]:not([data-theme="dark"]) .stork-card span { color: var(--muted); }
+  :root[data-skin="brand"]:not([data-theme="dark"]) .home-brand > span:first-of-type { color: var(--ink); border: 2px solid #121316; border-radius: var(--r-sm); padding: 0.125rem 0.5rem; }
+  :root[data-skin="brand"]:not([data-theme="dark"]) .stork-card img { background: #121316; border-radius: 50%; padding: 0.375rem; }
+}
 .empty-stork { width: 5rem; height: 5rem; object-fit: contain; opacity: .9; }
 :root[data-skin="brand"] .h2::after { content: ""; display: block; width: 2.25rem; height: 0.25rem; border-radius: 1rem; background: #E63946; margin-top: 0.375rem; }
 :root[data-skin="brand"] .prof-head { background: #121316; color: #F8F9FA; border-radius: var(--r); padding: 1rem; }
