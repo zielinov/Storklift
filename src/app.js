@@ -379,6 +379,8 @@
       // na koncie nie ma treningów (np. pierwsze logowanie z pustego komputera): bez pytania zostają dane z tego urządzenia
       if (!same && remoteEmpty && S.blocks.length) { this.meta.base = row.updated_at; this.meta.dirty = true; this.saveMeta(); return this._push(); }
       if (same || !S.blocks.length || (this.meta.base && !this.meta.dirty)) { this.apply(row.data, row.updated_at, same); return; }
+      // plany utworzone przez Claude (łącznik) dopisujemy do danych z telefonu; jeśli to była jedyna różnica, nie pytamy
+      if (mergeMcpPlans(row.data) && JSON.stringify(row.data) === JSON.stringify(S)) { Store.saveCache(); this.apply(row.data, row.updated_at, true); render(); toast("Dodano plan utworzony przez Claude."); return; }
       // tutaj są zmiany, których nie ma na koncie, a konto zmieniło się gdzie indziej (albo pierwsze logowanie na urządzeniu z danymi)
       this.conflict = { data: row.data, at: row.updated_at };
       this.setStatus("conflict");
@@ -415,9 +417,27 @@
       const c = this.conflict; if (!c) return;
       this.conflict = null; this.status = "";
       if (useRemote) this.apply(c.data, c.at);
-      else { this.meta.base = c.at; this.meta.dirty = true; this.saveMeta(); this.push(); }
+      else { mergeMcpPlans(c.data); Store.saveCache(); render(); this.meta.base = c.at; this.meta.dirty = true; this.saveMeta(); this.push(); }
     },
   };
+  /** Dopisuje do S plany (z blokami i ćwiczeniami) utworzone przez Claude na koncie (plan.mcp), których nie ma w telefonie. Zwraca true, gdy coś dodano. */
+  function mergeMcpPlans(remote) {
+    if (!remote || !Array.isArray(remote.plans)) return false;
+    let added = false;
+    for (const p of remote.plans) {
+      if (!p || !p.mcp || S.plans.some((x) => x.id === p.id)) continue;
+      S.plans.push(JSON.parse(JSON.stringify(p))); added = true;
+      for (const b of remote.blocks || []) {
+        if (b.planId !== p.id || S.blocks.some((x) => x.id === b.id)) continue;
+        S.blocks.push(E.normalize({ blocks: [JSON.parse(JSON.stringify(b))], plans: [p], exercises: {} }).blocks[0]);
+        for (const w of b.weeks || []) for (const d of w.days || []) for (const e of d.entries || []) {
+          for (const id of [e.exId, e.refEx]) if (id && !S.exercises[id] && remote.exercises && remote.exercises[id]) S.exercises[id] = JSON.parse(JSON.stringify(remote.exercises[id]));
+        }
+      }
+    }
+    if (added) S._order = S.blocks.map((x) => x.id);
+    return added;
+  }
   const sameTs = (a, b) => a === b || (isFinite(Date.parse(a)) && Date.parse(a) === Date.parse(b));
   function jwtPayload(t) {
     try { const p = String(t).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(decodeURIComponent(escape(atob(p + "===".slice((p.length + 3) % 4))))); } catch { return null; }
@@ -473,12 +493,12 @@
     if (mcpLoading || !Acct.on()) return;
     mcpLoading = true;
     try {
-      const r = await Acct.req("/rest/v1/mcp_tokens?select=kind,expires_at,last_used_at,created_at");
+      const r = await Acct.req("/rest/v1/mcp_tokens?select=kind,expires_at,last_used_at,created_at,scope");
       const rows = r.ok ? await r.json() : [];
       const now = new Date().toISOString();
       const live = rows.filter((x) => x.kind === "refresh" && x.expires_at > now);
       const last = rows.map((x) => x.last_used_at).filter(Boolean).sort().pop() || null;
-      mcpInfo = { n: live.length, last, at: Date.now() };
+      mcpInfo = { n: live.length, last, at: Date.now(), write: live.some((x) => /\bwrite\b/.test(x.scope || "")) };
     } catch { mcpInfo = { n: 0, last: null, at: Date.now(), err: true }; }
     mcpLoading = false;
     render(true);
@@ -487,17 +507,18 @@
     if (!acctCard() || !Acct.on()) return "";
     if (!mcpInfo || Date.now() - mcpInfo.at > 60000) setTimeout(mcpLoad, 0);
     const st = !mcpInfo ? `<span class="muted">Sprawdzam…</span>` : mcpInfo.n
-      ? `<b>Połączono</b>${mcpInfo.last ? ` · ostatnio czytał ${esc(fmtAgo(mcpInfo.last))}` : ""}`
+      ? `<b>Połączono</b> · ${mcpInfo.write ? "odczyt i tworzenie planów" : "tylko odczyt"}${mcpInfo.last ? ` · ostatnio ${esc(fmtAgo(mcpInfo.last))}` : ""}`
       : `<span class="muted">Jeszcze nie połączono.</span>`;
     return `<div class="card" style="display:grid;gap:10px" id="claude-conn"><div class="label">Połącz z Claude</div>
-      <p class="small" style="margin:0">Claude może czytać Twoje treningi z konta: plan, wyniki, RPE, notatki, e1RM i masę ciała. <b>Tylko odczyt</b> — niczego nie zmieni. Działa też w innych czatach z AI, które obsługują łączniki (MCP).</p>
+      <p class="small" style="margin:0">Claude może czytać Twoje treningi z konta: plan, wyniki, RPE, notatki, e1RM i masę ciała. Jeśli przy łączeniu zaznaczysz zgodę, może też <b>tworzyć nowe plany</b> (dodaje nowy trening; istniejących planów i wyników nie zmienia ani nie usuwa). Działa też w innych czatach z AI, które obsługują łączniki (MCP).</p>
       <label class="field"><span>Adres łącznika</span><input class="input" id="mcp-url" readonly value="${esc(MCP_URL)}"></label>
       <div class="btn-row"><button class="btn" data-act="claudeCopy">Kopiuj adres</button></div>
       <ol class="small muted" style="margin:0;padding-left:1.25rem;display:grid;gap:4px">
         <li>W Claude: Ustawienia → Łączniki → „Dodaj własny łącznik”.</li>
         <li>Nazwa: <b>Storklift</b>, adres: wklej skopiowany.</li>
-        <li>„Połącz” otworzy stronę Storklift: zaloguj się tym samym adresem e-mail (kodem z maila) i daj „Połącz”.</li>
-        <li>W rozmowie napisz np. „Jak mi poszedł ostatni tydzień w Storklift?”.</li>
+        <li>„Połącz” otworzy stronę Storklift: zaloguj się tym samym adresem e-mail (kodem z maila), zaznacz „Pozwól też tworzyć nowe plany”, jeśli chcesz, i daj „Połącz”.</li>
+        <li>W rozmowie napisz np. „Jak mi poszedł ostatni tydzień w Storklift?” albo „Ułóż mi w Storklift plan na 4 dni”.</li>
+        <li>Zmiana zgody: „Odłącz Claude” poniżej, potem w Claude połącz łącznik jeszcze raz.</li>
       </ol>
       <div class="small">${st}</div>
       ${mcpInfo && mcpInfo.n ? `<div class="btn-row"><button class="btn danger" data-act="claudeOff">Odłącz Claude</button></div>` : ""}</div>`;
@@ -765,7 +786,7 @@
           <button class="mini-btn" data-act="libBlockSum" data-id="${esc(b.id)}">Podsumowanie</button></div>`;
       }).join("");
       const fold = libFolded.has(p.id);
-      return `<div class="card lib-plan${p.id === ui.planId ? " cur" : ""}"><div class="lib-plan-h"><button class="lib-plan-tog" data-act="libFold" data-p="${esc(p.id)}" aria-expanded="${!fold}"><span class="chev" aria-hidden="true">›</span><span class="lib-plan-tt"><span class="lib-plan-t">${esc(p.name)}</span>
+      return `<div class="card lib-plan${p.id === ui.planId ? " cur" : ""}"><div class="lib-plan-h"><button class="lib-plan-tog" data-act="libFold" data-p="${esc(p.id)}" aria-expanded="${!fold}"><span class="chev" aria-hidden="true">›</span><span class="lib-plan-tt"><span class="lib-plan-t">${esc(p.name)}${p.mcp ? ' <span class="pill info">od Claude</span>' : ""}</span>
           <span class="small muted">${list.length} ${plural(list.length, "blok", "bloki", "bloków")}${dates.length ? ` · od ${esc(fmtDate(dates[0], false))}` : ""}${st.last ? ` · ostatnio ${esc(fmtDate(st.last, false))}` : ""}</span></span></button>
           ${p.id === ui.planId ? '<span class="pill info">aktualny</span>' : `<button class="mini-btn" data-act="libOpen" data-p="${esc(p.id)}">Otwórz</button>`}</div>
         ${fold ? "" : `<div class="lib-kpis"><div><b class="num">${st.days}</b><span>${plural(st.days, "trening", "treningi", "treningów")}</span></div><div><b class="num">${st.sets}</b><span>serii</span></div><div><b class="num">${fmtVol(st.vol)}</b><span>objętość</span></div>${st.ms ? `<div><b class="num">${fmtMin(st.ms)}</b><span>czas</span></div>` : ""}</div>

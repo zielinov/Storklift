@@ -1,16 +1,23 @@
 // Storklift — łącznik dla Claude (i innych czatów z AI obsługujących MCP).
 // Funkcja na serwerze Supabase (Edge Function „storklift-mcp”). Daje czatowi TYLKO ODCZYT treningów
-// zalogowanego użytkownika. Logowanie: OAuth 2.1 z PKCE; okno logowania to strona claude.html na GitHub Pages
+// zalogowanego użytkownika, a po zgodzie „Pozwól też tworzyć nowe plany” (zakres „write”) także dodaje nowe plany
+// (narzędzie utworz_plan: tylko dopisuje nowy trening, niczego nie zmienia ani nie usuwa). Logowanie: OAuth 2.1 z PKCE; okno logowania to strona claude.html na GitHub Pages
 // (ten sam kod z maila co w aplikacji). Tokeny trzymamy tylko jako skróty SHA-256 (tabele mcp_*).
 //
 // Adres łącznika do wklejenia w Claude:  https://hzeyvcnbxsrrxcvbsmlb.supabase.co/functions/v1/storklift-mcp/mcp
 //
-// Wdrożenie: plik engine.js obok to src/engine.js z dopisanym eksportem (generuje tools/build.py).
+// Wdrożenie: pliki engine.js (src/engine.js z eksportem) i library.js (biblioteka ćwiczeń z src/starter.js) generuje tools/build.py.
 // Funkcja musi mieć wyłączone sprawdzanie JWT Supabase (verify_jwt = false): sama sprawdza swoje tokeny.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import Engine from "./engine.js";
+import LIBRARY from "./library.js";
 
 const E: any = Engine;
+// biblioteka ćwiczeń (library.js generuje tools/build.py z src/starter.js)
+const ST: any = {
+  MUSCLES: (LIBRARY as any).MUSCLES,
+  library: () => Object.fromEntries((LIBRARY as any).LIB.map(([id, name, family, muscle, comp, bw, sec]: any) => [id, { id, name, family, muscle, sec: [...(sec || [])], comp: !!comp, max: null, bw: !!bw, prog: { m: "none", step: 0 }, used: false }])),
+};
 const F = (v: any, d = 1) => E.fmt(v, d);
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -41,7 +48,7 @@ const okRedirect = (u: string) => { try { const x = new URL(u); return x.protoco
 
 // ---------- metadane OAuth ----------
 const resourceMeta = () => ({
-  resource: `${BASE}/mcp`, authorization_servers: [BASE], scopes_supported: ["read"], bearer_methods_supported: ["header"],
+  resource: `${BASE}/mcp`, authorization_servers: [BASE], scopes_supported: ["read", "write"], bearer_methods_supported: ["header"],
   resource_name: "Storklift", resource_documentation: "https://zielinov.github.io/Storklift/",
 });
 const authMeta = () => ({
@@ -53,7 +60,7 @@ const authMeta = () => ({
   grant_types_supported: ["authorization_code", "refresh_token"],
   code_challenge_methods_supported: ["S256"],
   token_endpoint_auth_methods_supported: ["none"],
-  scopes_supported: ["read"],
+  scopes_supported: ["read", "write"],
   subject_types_supported: ["public"],
   service_documentation: "https://zielinov.github.io/Storklift/",
 });
@@ -122,7 +129,7 @@ async function approve(req: Request) {
   await db.from("mcp_requests").delete().eq("id", rq.id);
   const { error } = await db.from("mcp_codes").insert({
     code_hash: await hashHex(code), client_id: rq.client_id, user_id: who.user.id, redirect_uri: rq.redirect_uri,
-    code_challenge: rq.code_challenge, scope: rq.scope, expires_at: inSec(300),
+    code_challenge: rq.code_challenge, scope: b.write === true || b.write === "true" ? "read write" : "read", expires_at: inSec(300),
   });
   if (error) return json({ error: "Błąd serwera. Spróbuj jeszcze raz." }, 500);
   u.searchParams.set("code", code);
@@ -165,14 +172,14 @@ async function token(req: Request) {
   return bad("unsupported_grant_type");
 }
 
-async function userFromBearer(req: Request): Promise<string | null> {
+async function userFromBearer(req: Request): Promise<{ uid: string; write: boolean } | null> {
   const m = (req.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
   if (!m) return null;
   const h = await hashHex(m[1].trim());
-  const { data: t } = await db.from("mcp_tokens").select("user_id, expires_at").eq("token_hash", h).eq("kind", "access").maybeSingle();
+  const { data: t } = await db.from("mcp_tokens").select("user_id, expires_at, scope").eq("token_hash", h).eq("kind", "access").maybeSingle();
   if (!t || new Date(t.expires_at) < new Date()) return null;
   db.from("mcp_tokens").update({ last_used_at: new Date().toISOString() }).eq("token_hash", h).then(() => {}, () => {});
-  return t.user_id;
+  return { uid: t.user_id, write: /\bwrite\b/.test(t.scope || "") };
 }
 
 // =====================================================================================
@@ -259,7 +266,7 @@ function e1rmLine(S: any, h: any, x: any) {
 function toolSummary(S: any, updated: string) {
   const h = helpers(S), st = S.settings || {}, t = today();
   const o: string[] = [`# Storklift — podsumowanie (${fd(t)})`, ``];
-  o.push(`Dane zapisane na koncie: ${fd(updated.slice(0, 10))} ${updated.slice(11, 16)} UTC. Tylko odczyt.`, ``);
+  o.push(`Dane zapisane na koncie: ${fd(updated.slice(0, 10))} ${updated.slice(11, 16)} UTC.`, ``);
   if (st.name) o.push(`- Imię: ${st.name}`);
   if (st.goal) o.push(`- Cel (opis): ${st.goal}`);
   if (st.goalEx && st.goalKg) o.push(`- Cel liczbowy: ${h.exName(st.goalEx)} ${F(st.goalKg, 2)} kg (e1RM)${st.goalDate ? " do " + fd(st.goalDate) : ""}`);
@@ -333,7 +340,7 @@ function toolPlan(S: any, args: any) {
 
 function toolExercise(S: any, args: any) {
   const h = helpers(S);
-  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l");
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l");
   const q = norm(String(args.nazwa || "")).trim();
   if (!q) return "Podaj nazwę ćwiczenia (po angielsku, np. Competition Squat).";
   const all = Object.entries(S.exercises).map(([id, x]: any) => ({ id, ...x }));
@@ -365,6 +372,117 @@ function toolExercise(S: any, args: any) {
   return o.join("\n");
 }
 
+// ---------- biblioteka ćwiczeń i tworzenie planów ----------
+const norm = (s: string) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/[^a-z0-9%]+/g, " ").trim();
+const PL_WORDS: Record<string, string> = { przysiad: "squat", przysiady: "squat", wyciskanie: "press", martwy: "deadlift", ciag: "deadlift", wioslowanie: "row", hantle: "dumbbell", hantlami: "dumbbell", sztanga: "barbell", podciaganie: "pull", uginanie: "curl", wykroki: "lunge", brzuch: "core", lawka: "bench", plecy: "back", barki: "shoulder", lydki: "calf", biceps: "curl", triceps: "triceps", klatka: "chest" };
+function allExercises(S: any) {
+  const lib = ST.library();
+  const out: any[] = Object.values(lib).map((x: any) => ({ ...x, own: false }));
+  for (const [id, x] of Object.entries(S.exercises || {}) as any) if (!lib[id] && x && x.name) out.push({ ...x, id, own: true });
+  return out;
+}
+function toolLibrary(S: any, args: any) {
+  const all = allExercises(S);
+  const M = ST.MUSCLES || {};
+  const label = (x: any) => `${x.name}${x.own ? " (własne)" : ""}`;
+  const q = norm(args.fraza || "");
+  if (!q) {
+    const by = new Map<string, string[]>();
+    for (const x of all) { const k = M[x.muscle] || "Inne"; if (!by.has(k)) by.set(k, []); by.get(k)!.push(label(x)); }
+    return [`# Biblioteka ćwiczeń Storklift (${all.length})`, ``, ...[...by].map(([k, v]) => `**${k}:** ${v.sort().join(", ")}`)].join("\n\n");
+  }
+  const words = q.split(" ").map((w) => PL_WORDS[w] || w);
+  const hits = all.filter((x) => { const t = norm(x.name) + " " + norm(M[x.muscle] || ""); return words.every((w) => t.includes(w)); });
+  if (!hits.length) return `Nie znalazłem ćwiczeń dla „${args.fraza}”. Spróbuj po angielsku (np. squat, press, row, curl) albo bez frazy, żeby zobaczyć całą listę.`;
+  return [`# Ćwiczenia: „${args.fraza}” (${hits.length})`, ``, ...hits.slice(0, 60).map((x) => `- ${label(x)} · ${M[x.muscle] || "inne"}${x.comp ? " · bój startowy" : ""}`)].join("\n");
+}
+const DAY_OFFSETS: Record<number, number[]> = { 1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5], 7: [0, 1, 2, 3, 4, 5, 6] };
+const KIND_TYPE: Record<string, string> = { rpe: "rpe", kg: "kg", pct_tm: "pct_max", pct_e1rm: "pct_e1rm", mniej_o_pct: "pct_top", brak: "kg" };
+const PROG_M: Record<string, string> = { liniowa: "linear", double: "double", rpe: "rpe_step", procent: "pct_step", brak: "none" };
+const familyGuess = (n: string) => { const t = n.toLowerCase(); if (/squat/.test(t) && !/split|bulgar|belt|goblet|hack|front/.test(t)) return "squat"; if (/bench press/.test(t) && !/incline|db|dumbbell/.test(t)) return "bench"; if (/deadlift/.test(t) && !/\bdb\b|dumbbell/.test(t)) return "deadlift"; return "other"; };
+const slug = (n: string) => norm(n).replace(/ /g, "-").replace(/%/g, "pct").slice(0, 60) || "cwiczenie";
+function nextMondayWarsaw() { const t = today(); const d = new Date(t + "T12:00:00Z"); do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() !== 1); return d.toISOString().slice(0, 10); }
+const numOrNull = (v: any) => { const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(",", ".")); return isFinite(n) ? n : null; };
+
+/** Dopisuje nowy plan do stanu S (mutuje). Zwraca opis do odpowiedzi. */
+function addPlan(S: any, args: any) {
+  const name = String(args.nazwa || "").trim().slice(0, 80);
+  if (!name) throw new Error("brak nazwy planu");
+  const weeksIn = Array.isArray(args.tygodnie) ? args.tygodnie.slice(0, 16) : [];
+  if (!weeksIn.length || !weeksIn.every((w: any) => Array.isArray(w && w.dni) && w.dni.length)) throw new Error("plan musi mieć co najmniej jeden tydzień z dniami");
+  S.exercises = S.exercises || {}; S.plans = Array.isArray(S.plans) ? S.plans : []; S.blocks = Array.isArray(S.blocks) ? S.blocks : [];
+  const lib = ST.library();
+  const byName = new Map<string, string>();
+  for (const [id, x] of Object.entries(S.exercises) as any) if (x && x.name) byName.set(norm(x.name), id);
+  for (const [id, x] of Object.entries(lib) as any) if (!byName.has(norm(x.name))) byName.set(norm(x.name), id);
+  const created: string[] = [], warnings: string[] = [];
+  const exId = (n: string) => {
+    const nm = String(n || "").trim().slice(0, 80); if (!nm) return null;
+    let id = byName.get(norm(nm));
+    if (id) { if (!S.exercises[id] && lib[id]) S.exercises[id] = { ...lib[id] }; if (S.exercises[id]) S.exercises[id].used = true; return id; }
+    id = slug(nm); while (S.exercises[id] || lib[id]) id += "-2";
+    S.exercises[id] = { id, name: nm, family: familyGuess(nm), muscle: "other", sec: [], comp: false, max: null, bw: false, prog: { m: "none", step: 0 }, used: true };
+    byName.set(norm(nm), id); created.push(nm); return id;
+  };
+  const start = isoOk(args.data_startu) ? args.data_startu : nextMondayWarsaw();
+  const weeks = weeksIn.map((w: any, wi: number) => {
+    const dni = w.dni.slice(0, 7);
+    const offs = DAY_OFFSETS[dni.length] || DAY_OFFSETS[7];
+    return { days: dni.map((d: any, di: number) => {
+      const off = d.dzien_tygodnia >= 1 && d.dzien_tygodnia <= 7 ? d.dzien_tygodnia - 1 : offs[di];
+      const entries = (Array.isArray(d.cwiczenia) ? d.cwiczenia : []).slice(0, 30).map((c: any) => {
+        const id = exId(c.nazwa); if (!id) return null;
+        const it = c.intensywnosc || {};
+        const type = KIND_TYPE[it.rodzaj] || "kg";
+        let value = it.rodzaj === "brak" ? null : numOrNull(it.wartosc);
+        if (type === "rpe" && (value == null || value < 1 || value > 10)) { if (value != null) warnings.push(`${c.nazwa}: RPE ${value} poza skalą 1–10, pominięte`); value = null; }
+        const e: any = { id: E.uid(), exId: id, sets: c.serie != null && c.serie !== "" ? String(c.serie) : null, reps: c.powtorzenia != null && c.powtorzenia !== "" ? String(c.powtorzenia) : null,
+          type: type === "rpe" && value == null ? "kg" : type, value, rpe: null, prog: { m: "none", step: 0 }, note: c.notatka ? String(c.notatka).slice(0, 300) : null, log: null };
+        if (e.type === "kg" && type === "rpe") e.rpe = null;
+        const rd = numOrNull(it.rpe_docelowe);
+        if (rd != null && rd >= 1 && rd <= 10 && e.type !== "rpe") e.rpe = rd;
+        const pg = c.progresja || {};
+        const m = PROG_M[pg.metoda] || "none";
+        if (m !== "none") {
+          if (E.progOptions(e.type).includes(m)) e.prog = { m, step: numOrNull(pg.krok) ?? (m === "rpe_step" ? 0.5 : 2.5) };
+          else warnings.push(`${c.nazwa}: progresja „${pg.metoda}” nie pasuje do tej intensywności, pominięta`);
+        }
+        return e;
+      }).filter(Boolean);
+      return { id: E.uid(), name: String(d.nazwa || `Dzień ${di + 1}`).slice(0, 60), date: E.addDays(start, wi * 7 + off), entries };
+    }) };
+  });
+  const planId = "p" + E.uid(), blockId = "b" + E.uid();
+  const bases: Record<string, number> = {};
+  for (const [n, v] of Object.entries(args.training_max || {})) { const kg = numOrNull(v); const id = kg && kg > 0 ? exId(n) : null; if (id) bases[id] = kg!; }
+  const usesTm = weeks.some((w: any) => w.days.some((d: any) => d.entries.some((e: any) => e.type === "pct_max" && !bases[e.refEx || e.exId] && !(S.exercises[e.exId] && S.exercises[e.exId].max))));
+  if (usesTm) warnings.push("część serii jest na % TM bez podanego Training maxa — użytkownik uzupełni go w aplikacji (Ustawienia treningu → Training max)");
+  S.plans.push({ id: planId, name, created: today(), mcp: true, ...(args.opis ? { desc: String(args.opis).slice(0, 300) } : {}), ...(Object.keys(bases).length ? { bases } : {}) });
+  S.blocks.push({ id: blockId, planId, name: String(args.blok || "Blok 1").slice(0, 60), start, weeks, src: "claude" });
+  if (Array.isArray(S._order)) S._order.push(blockId);
+  const nDays = weeks.reduce((a: number, w: any) => a + w.days.length, 0), nEnt = weeks.reduce((a: number, w: any) => a + w.days.reduce((x: number, d: any) => x + d.entries.length, 0), 0);
+  const h = helpers(S);
+  const o = [`# Utworzono plan „${name}”`, ``, `${weeks.length} ${weeks.length === 1 ? "tydzień" : "tyg."}, ${nDays} dni treningowych, ${nEnt} pozycji · pierwszy trening ${fd(start)}.`, ``];
+  weeks[0].days.forEach((d: any) => o.push(`**${d.name}** (${fd(d.date)}): ${d.entries.map((e: any) => `${h.exName(e.exId)} ${h.planText(e)}`).join("; ")}`, ``));
+  if (created.length) o.push(`Nowe ćwiczenia (nie było ich w bibliotece): ${created.join(", ")}.`, ``);
+  if (warnings.length) o.push(`Uwagi: ${warnings.join("; ")}.`, ``);
+  o.push(`W aplikacji: Trening → „Moje treningi i gotowe plany” (plan oznaczony „od Claude”). Pojawi się po otwarciu aplikacji z tym samym kontem. Kolejne tygodnie: przycisk „+ tydzień”.`);
+  return o.join("\n");
+}
+async function toolCreatePlan(uid: string, args: any) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data: row, error } = await db.from("user_state").select("data, updated_at").eq("user_id", uid).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!row || !row.data) return "Na tym koncie nie ma jeszcze danych. Najpierw zaloguj się w aplikacji Storklift tym samym adresem e-mail (Profil → Konto), żeby treningi trafiły na konto.";
+    const S = structuredClone(row.data);
+    const text = addPlan(S, args);
+    const { data: upd, error: uerr } = await db.from("user_state").update({ data: S, updated_at: new Date().toISOString() }).eq("user_id", uid).eq("updated_at", row.updated_at).select("updated_at");
+    if (uerr) throw new Error(uerr.message);
+    if (upd && upd.length) return text;
+  }
+  return "Nie udało się zapisać: dane na koncie zmieniały się w tym czasie (np. trwa zapis z telefonu). Spróbuj ponownie za chwilę.";
+}
+
 const TOOLS = [
   { name: "podsumowanie", title: "Podsumowanie treningów",
     description: "Stan treningowy użytkownika w Storklift: imię i cel, masa ciała, e1RM i rekordy bojów startowych (przysiad, wyciskanie, martwy ciąg) ze zmianą z 4 tygodni, najbliższy trening z sugerowanymi ciężarami, ostatnie treningi i lista ćwiczeń z wynikami. Zacznij od tego narzędzia.",
@@ -378,28 +496,63 @@ const TOOLS = [
   { name: "cwiczenie", title: "Historia ćwiczenia",
     description: "Historia jednego ćwiczenia: bieżący e1RM, zmiana z 4 tygodni, najlepszy e1RM, rekord (single), sesje z e1RM i wszystkie zapisy. Nazwy ćwiczeń są po angielsku (np. Competition Squat, Competition Bench Press, Competition Deadlift).",
     inputSchema: { type: "object", properties: { nazwa: { type: "string", description: "Nazwa ćwiczenia lub jej część" } }, required: ["nazwa"], additionalProperties: false } },
+  { name: "biblioteka", title: "Biblioteka ćwiczeń",
+    description: "Nazwy ćwiczeń z biblioteki Storklift i własnych ćwiczeń użytkownika (po angielsku), z partią mięśniową. Użyj przed utworz_plan, żeby podać dokładne nazwy (np. „Competition Squat”, „Lat Pulldown”). Fraza może być po polsku lub angielsku (np. „przysiad”, „row”); bez frazy zwraca całą listę według partii.",
+    inputSchema: { type: "object", properties: { fraza: { type: "string", description: "Część nazwy, np. squat, press, wiosłowanie" } }, additionalProperties: false } },
 ].map((t) => ({ ...t, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, title: t.title } }));
 
-const INSTRUCTIONS = "Storklift to dziennik treningu siłowego (trójbój, RPE). Narzędzia tylko czytają dane zalogowanego użytkownika. " +
+const INTENS = { type: "object", description: "Intensywność. Brak = ciężar dobierany na treningu.", properties: {
+  rodzaj: { type: "string", enum: ["rpe", "kg", "pct_tm", "pct_e1rm", "mniej_o_pct", "brak"], description: "rpe: docelowe RPE (ciężar podpowie aplikacja z e1RM); kg: stały ciężar; pct_tm: % Training maxa (podaj training_max); pct_e1rm: % szacowanego maksa; mniej_o_pct: seria lżejsza o X% od poprzedniej serii tego ćwiczenia w dniu (back-off)" },
+  wartosc: { type: "number", description: "Liczba: RPE (np. 8), kg (np. 100), procent (np. 75)" },
+  rpe_docelowe: { type: "number", description: "Opcjonalnie: docelowe RPE przy kg / % (np. 8)" } }, additionalProperties: false };
+const CREATE_TOOL = { name: "utworz_plan", title: "Utwórz plan treningowy",
+  description: "Tworzy w aplikacji Storklift NOWY trening (plan) z jednym blokiem: tygodnie → dni → ćwiczenia. Nie zmienia ani nie usuwa istniejących planów i wyników. Wymaga zgody użytkownika na tworzenie planów (zaznaczonej przy łączeniu). " +
+    "Zanim wywołasz: ustal z użytkownikiem plan (dni, ćwiczenia, serie, powtórzenia, intensywność) i pokaż mu go; nazwy ćwiczeń sprawdź narzędziem „biblioteka” (inne nazwy dodadzą się jako nowe ćwiczenia). " +
+    "Wystarczy 1 tydzień: kolejne użytkownik dobuduje w aplikacji przyciskiem „+ tydzień” według progresji. Plan pojawi się w aplikacji: Trening → Moje treningi i gotowe plany.",
+  inputSchema: { type: "object", required: ["nazwa", "tygodnie"], additionalProperties: false, properties: {
+    nazwa: { type: "string", description: "Nazwa treningu, np. „Siła 4 dni — zima”" },
+    opis: { type: "string", description: "Krótki opis (opcjonalnie)" },
+    blok: { type: "string", description: "Nazwa bloku (domyślnie „Blok 1”)" },
+    data_startu: { type: "string", description: "Data pierwszego treningu RRRR-MM-DD (domyślnie najbliższy poniedziałek)" },
+    training_max: { type: "object", description: "Training max (kg) do serii na % TM: {\"Competition Squat\": 150}", additionalProperties: { type: "number" } },
+    tygodnie: { type: "array", minItems: 1, maxItems: 16, items: { type: "object", required: ["dni"], additionalProperties: false, properties: {
+      dni: { type: "array", minItems: 1, maxItems: 7, items: { type: "object", required: ["nazwa", "cwiczenia"], additionalProperties: false, properties: {
+        nazwa: { type: "string", description: "np. „Dzień 1 · przysiad”" },
+        dzien_tygodnia: { type: "integer", minimum: 1, maximum: 7, description: "1 = poniedziałek … 7 = niedziela (opcjonalnie; domyślnie rozłożone w tygodniu)" },
+        cwiczenia: { type: "array", minItems: 1, maxItems: 30, items: { type: "object", required: ["nazwa", "serie", "powtorzenia"], additionalProperties: false, properties: {
+          nazwa: { type: "string", description: "Nazwa ćwiczenia po angielsku jak w bibliotece" },
+          serie: { type: ["integer", "string"], description: "np. 3 albo „2-3”" },
+          powtorzenia: { type: ["integer", "string"], description: "np. 5, „8-10”, „MAX”" },
+          intensywnosc: INTENS,
+          progresja: { type: "object", additionalProperties: false, description: "Jak rośnie w kolejnych tygodniach (przycisk „+ tydzień”)", properties: {
+            metoda: { type: "string", enum: ["liniowa", "double", "rpe", "procent", "brak"], description: "liniowa: +krok kg po udanym treningu (kg); double: +krok kg po górze zakresu powtórzeń (kg); rpe: +krok RPE co tydzień (rpe); procent: +krok % co tydzień (pct_tm / pct_e1rm)" },
+            krok: { type: "number", description: "np. 2.5 (kg), 0.5 (RPE), 2.5 (%)" } } },
+          notatka: { type: "string" } } } } } } } } } } } },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: "Utwórz plan treningowy" } };
+TOOLS.push(CREATE_TOOL as any);
+
+const INSTRUCTIONS = "Storklift to dziennik treningu siłowego (trójbój, RPE). Narzędzia czytają dane zalogowanego użytkownika; jedyne narzędzie zapisujące to „utworz_plan” (tylko dodaje nowy plan). " +
   "Ćwiczenia i dni mogą być „pominięte” (z powodem), a bloki „zakończone” — to świadome decyzje użytkownika, nie zaległości. " +
+  "Jeśli użytkownik dał zgodę, „utworz_plan” dodaje nowy plan (po uzgodnieniu go z użytkownikiem; nazwy ćwiczeń sprawdź w „biblioteka”). " +
   "Zacznij od „podsumowanie”. Pojęcia: e1RM = szacowany maks z tabeli RPE (średnia z ostatnich wiarygodnych sesji), TM = training max do planów na %, Rekord = najcięższy single. " +
   "Odpowiadaj po polsku, chyba że użytkownik pisze inaczej.";
 
 async function mcp(req: Request) {
   if (req.method === "GET") return new Response(null, { status: 405, headers: { Allow: "POST", ...CORS } });
   if (req.method === "DELETE") return new Response(null, { status: 200, headers: CORS });
-  const uid = await userFromBearer(req);
-  if (!uid) return unauthorized();
+  const who = await userFromBearer(req);
+  if (!who) return unauthorized();
   let msg: any;
   try { msg = await req.json(); } catch { return json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }, 400); }
   const batch = Array.isArray(msg);
   const out = [];
-  for (const m of batch ? msg : [msg]) { const r = await handle(m, uid); if (r) out.push(r); }
+  for (const m of batch ? msg : [msg]) { const r = await handle(m, who); if (r) out.push(r); }
   if (!out.length) return new Response(null, { status: 202, headers: CORS });
   return json(batch ? out : out[0]);
 }
 
-async function handle(m: any, uid: string) {
+async function handle(m: any, who: { uid: string; write: boolean }) {
+  const uid = who.uid;
   const id = m && m.id;
   if (!m || typeof m.method !== "string") return id !== undefined ? { jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid Request" } } : null;
   if (id === undefined || id === null) return null; // powiadomienia (np. notifications/initialized)
@@ -416,14 +569,19 @@ async function handle(m: any, uid: string) {
     case "prompts/list": return ok({ prompts: [] });
     case "tools/call": {
       const name = m.params && m.params.name, args = (m.params && m.params.arguments) || {};
-      const st = await loadState(uid);
       const res = (t: string, isError = false) => ok({ content: [{ type: "text", text: t }], isError });
+      if (name === "utworz_plan") {
+        if (!who.write) return res("Brak zgody na tworzenie planów. Żeby ją dać: w aplikacji Storklift Profil → Konto → „Odłącz Claude”, potem w Claude połącz łącznik Storklift jeszcze raz i na stronie Storklift zaznacz „Pozwól też tworzyć nowe plany”.", true);
+        try { return res(await toolCreatePlan(uid, args)); } catch (e) { console.error("create plan", e); return res("Nie udało się utworzyć planu: " + String((e as Error)?.message || e), true); }
+      }
+      const st = await loadState(uid);
       if (!st) return res("Na tym koncie nie ma jeszcze zapisanych danych. Zaloguj się w aplikacji Storklift tym samym adresem e-mail, żeby treningi trafiły na konto.");
       try {
         if (name === "podsumowanie") return res(toolSummary(st.S, st.updated));
         if (name === "treningi") return res(toolWorkouts(st.S, args));
         if (name === "plan") return res(toolPlan(st.S, args));
         if (name === "cwiczenie") return res(toolExercise(st.S, args));
+        if (name === "biblioteka") return res(toolLibrary(st.S, args));
         return { jsonrpc: "2.0", id, error: { code: -32602, message: `Nieznane narzędzie: ${name}` } };
       } catch (e) {
         console.error("tool error", name, e);

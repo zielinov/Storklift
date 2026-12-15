@@ -31,6 +31,9 @@ button:disabled { opacity: .6; cursor: default; }
 .who { font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
 .err { color: var(--red-ink); font-weight: 600; }
 .link { background: none; border: 0; height: auto; padding: 0; color: var(--red-ink); font-weight: 600; text-decoration: underline; justify-self: start; }
+.chk { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 15px; cursor: pointer; }
+.chk input { width: 22px; height: 22px; flex: none; margin: 1px 0 0; accent-color: var(--red); padding: 0; }
+.muted-s { color: var(--muted); font-size: 13px; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -41,9 +44,9 @@ button:disabled { opacity: .6; cursor: default; }
     <h1 id="title">Połącz Storklift z Claude</h1>
     <p id="lead">Ładowanie…</p>
     <ul id="what" hidden>
-      <li><span id="appname">Claude</span> będzie mógł <b>tylko czytać</b> Twoje treningi: plan, wyniki, RPE, notatki, e1RM i masę ciała;</li>
+      <li><span id="appname">Claude</span> będzie mógł czytać Twoje treningi: plan, wyniki, RPE, notatki, e1RM i masę ciała;</li>
       <li>nie zobaczy Twojego adresu e-mail ani nagrań;</li>
-      <li>nic nie zmieni w aplikacji;</li>
+      <li>bez zgody poniżej niczego nie zmieni w aplikacji;</li>
       <li>połączenie odłączysz w aplikacji: Profil → Konto → Połącz z Claude.</li>
     </ul>
     <div id="step-login" hidden>
@@ -62,6 +65,8 @@ button:disabled { opacity: .6; cursor: default; }
     </div>
     <div id="step-ok" hidden>
       <p>Konto: <span class="who" id="who"></span></p>
+      <div style="height:12px"></div>
+      <label class="chk"><input type="checkbox" id="write"><span><b>Pozwól też tworzyć nowe plany</b><br><span class="muted-s">Claude doda nowy trening do Twojej listy (zobaczysz go w Trening → Moje treningi). Istniejących planów i wyników nie zmienia ani nie usuwa.</span></span></label>
       <div style="height:12px"></div>
       <div class="row"><button id="deny">Anuluj</button><button class="primary" id="allow">Połącz</button></div>
       <div style="height:8px"></div>
@@ -149,7 +154,7 @@ button:disabled { opacity: .6; cursor: default; }
     try {
       const s = deny ? null : await session();
       if (!deny && !s) { show("step-login"); throw new Error("Sesja wygasła. Zaloguj się jeszcze raz."); }
-      const r = await fetch(FN + "/approve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(deny ? { r: req, deny: true } : { r: req, access_token: s.access_token }) });
+      const r = await fetch(FN + "/approve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(deny ? { r: req, deny: true } : { r: req, access_token: s.access_token, write: $("write").checked }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.redirect) throw new Error(j.error || "Nie udało się połączyć. Spróbuj jeszcze raz.");
       $("lead").textContent = deny ? "Anulowano. Wracam do Claude…" : "Połączono. Wracam do Claude…";

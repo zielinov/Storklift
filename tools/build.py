@@ -51,5 +51,10 @@ for fname, color in [("manifest.webmanifest", "#eef1f5"), ("manifest-dark.webman
 # 3. łącznik dla Claude: silnik obliczeń jako moduł dla funkcji na serwerze Supabase (server/storklift-mcp)
 #    i strona logowania przy łączeniu (claude.html na GitHub Pages)
 wr("server/storklift-mcp/engine.js", "// WYGENEROWANE z src/engine.js przez tools/build.py — nie edytuj ręcznie\n" + rd("src/engine.js") + "\nexport default Engine;\n")
+# biblioteka ćwiczeń dla łącznika (narzędzia „biblioteka” i „utworz_plan”): same nazwy i partie, wyciągnięte z src/starter.js przez node
+import subprocess, json as _json
+_lib = subprocess.run(["node", "-e", "const fs=require('fs');const Starter=new Function(fs.readFileSync('src/starter.js','utf8')+';return Starter;')();const L=Starter.library();process.stdout.write(JSON.stringify({MUSCLES:Starter.MUSCLES,LIB:Object.values(L).map(x=>[x.id,x.name,x.family,x.muscle,x.comp?1:0,x.bw?1:0,x.sec])}))"], capture_output=True, text=True, check=True).stdout
+_d = _json.loads(_lib)
+wr("server/storklift-mcp/library.js", "// WYGENEROWANE z src/starter.js przez tools/build.py — nie edytuj ręcznie\n// [id, nazwa, rodzina, partia, bój startowy, masa ciała, mięśnie asystujące]\nexport default {\n  MUSCLES: " + _json.dumps(_d["MUSCLES"], ensure_ascii=False) + ",\n  LIB: [\n" + ",\n".join("    " + _json.dumps(r, ensure_ascii=False) for r in _d["LIB"]) + ",\n  ],\n};\n")
 wr("claude.html", rd("src/pwa/claude.html"))
 print("zbudowano: dist/dziennik-silowy.html", len(body), "B; index.html", os.path.getsize(os.path.join(ROOT, "index.html")), "B")
