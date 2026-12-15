@@ -649,9 +649,10 @@
     else if (ui.tab === "train") html = viewTrain();
     else if (ui.tab === "progress") html = viewProgress();
     else if (ui.tab === "exercises") html = viewExercises();
+    else if (ui.tab === "library") html = viewLibrary();
     else html = viewMore();
     app.innerHTML = html;
-    $$(".tab[data-tab]").forEach((t) => t.setAttribute("aria-current", t.dataset.tab === (ui.tab === "exercises" ? "more" : ui.tab) ? "page" : "false"));
+    $$(".tab[data-tab]").forEach((t) => t.setAttribute("aria-current", t.dataset.tab === (ui.tab === "exercises" ? "more" : ui.tab === "library" ? "train" : ui.tab) ? "page" : "false"));
     $$(".tab[data-v]").forEach((t) => t.setAttribute("aria-current", wc && t.dataset.v === WK.view ? "page" : "false"));
     if (ui.tab === "progress") drawChart();
     if (wc && WK.view === "cam") camAttach(); else if (cam.stream) camStop();
@@ -716,7 +717,138 @@
     const wbar = w && w.days.length ? `<div class="wk-prog"><div class="wk-prog-t"><span>Tydzień ${ui.wi + 1}</span><span><b>${wDone}</b> z ${w.days.length} ${plural(w.days.length, "treningu", "treningów", "treningów")}</span></div><div class="wk-prog-bar"><i style="width:${Math.round(wDone / w.days.length * 100)}%"></i></div></div>` : "";
     const closedBar = b.closed ? `<div class="omit-note"><span><b>Blok zakończony</b> · ${esc(fmtDate(b.closed.at))}${b.closed.note ? ` · ${esc(b.closed.note)}` : ""}</span><button class="mini-btn" data-act="blockSummary">Podsumowanie</button></div>` : "";
     return top + `<div class="stack">${closedBar}${wbar}${days}${empty}
-      <div class="links-row"><button class="btn" data-act="plans">Moje treningi i gotowe plany</button></div></div>`;
+      <div class="links-row"><button class="btn" data-act="lib" data-v="mine">Moje treningi i gotowe plany</button></div></div>`;
+  }
+
+  // ---- Treningi i plany (podstrona Treningu, prośba Pawła 15.12.2026): moje treningi, statystyki, gotowe plany z podglądem
+  let libNames = null;
+  const libName = (id) => (S.exercises[id] && S.exercises[id].name) || ((libNames || (libNames = Starter.library()))[id] || {}).name || id;
+  /** Sumy dla listy bloków: treningi (dni z wynikiem), pominięte, serie, objętość, czas, daty. */
+  function libStats(blocks) {
+    const st = { days: 0, omit: 0, sets: 0, vol: 0, ms: 0, tN: 0, first: null, last: null, ex: new Map(), months: new Map(), notes: [] };
+    for (const b of blocks) for (const w of b.weeks) for (const d of w.days) {
+      const logged = d.entries.filter((e) => e.log);
+      if (d.omit) { st.omit++; if (d.omit.note) st.notes.push({ at: d.omit.at || d.date || "", t: d.omit.note, what: d.name }); }
+      for (const e of d.entries) if (!e.log && e.omit && e.omit.note) st.notes.push({ at: e.omit.at || d.date || "", t: e.omit.note, what: libName(e.exId) });
+      if (!logged.length) continue;
+      st.days++;
+      const dt = logged.map((e) => e.log.at).filter(Boolean).sort().pop() || d.date || "";
+      if (dt) { if (!st.first || dt < st.first) st.first = dt; if (!st.last || dt > st.last) st.last = dt; st.months.set(dt.slice(0, 7), (st.months.get(dt.slice(0, 7)) || 0) + 1); }
+      if (dayMs(d)) { st.ms += dayMs(d); st.tN++; }
+      for (const e of logged) {
+        const L = e.log, rows = Array.isArray(L.sets) && L.sets.length > 1 ? L.sets : null;
+        let n = 0;
+        if (rows) for (const x of rows) { n++; if (Number(x.kg) > 0 && Number(x.reps) > 0) st.vol += x.kg * x.reps; }
+        else { n = planSets(e); const reps = L.reps != null ? L.reps : E.targetReps(e) || 0; if (Number(L.kg) > 0) st.vol += L.kg * reps * n; }
+        st.sets += n;
+        const x = st.ex.get(e.exId) || { days: new Set(), sets: 0 };
+        x.days.add(d.id); x.sets += n; st.ex.set(e.exId, x);
+      }
+    }
+    st.notes.sort((a, b) => b.at.localeCompare(a.at));
+    return st;
+  }
+  const fmtVol = (v) => (v >= 1000 ? `${F(v / 1000, 1)} t` : v > 0 ? `${F(Math.round(v))} kg` : "–");
+  function libMine() {
+    const plans = [...S.plans].sort((a, b) => (b.id === ui.planId) - (a.id === ui.planId) || byActivityDesc(planBlocks(a.id).sort(byActivityDesc)[0] || {}, planBlocks(b.id).sort(byActivityDesc)[0] || {}));
+    const cards = plans.map((p) => {
+      const list = planBlocks(p.id).sort(byStartDesc);
+      const st = libStats(list);
+      const dates = list.map((b) => blockFirstDate(b)).filter(Boolean).sort();
+      const blocks = list.map((b) => {
+        const days = b.weeks.reduce((a, w) => a + w.days.length, 0), done = b.weeks.reduce((a, w) => a + w.days.filter((d) => dClosed(null, d)).length, 0);
+        const cur = p.id === ui.planId && b.id === ui.blockId;
+        return `<div class="lib-blk"><button class="lib-blk-open" data-act="libOpen" data-p="${esc(p.id)}" data-id="${esc(b.id)}"><b>${esc(b.name)}${cur ? ' <span class="pill info">otwarty</span>' : ""}${b.closed ? ' <span class="pill info">zakończony</span>' : ""}</b>
+          <span class="small muted">${esc(fmtDate(blockFirstDate(b), false))} · ${b.weeks.length} tyg. · ${done} z ${days} ${plural(days, "treningu", "treningów", "treningów")}</span></button>
+          <button class="mini-btn" data-act="libBlockSum" data-id="${esc(b.id)}">Podsumowanie</button></div>`;
+      }).join("");
+      return `<div class="card lib-plan${p.id === ui.planId ? " cur" : ""}"><div class="lib-plan-h"><div><div class="lib-plan-t">${esc(p.name)}</div>
+          <div class="small muted">${list.length} ${plural(list.length, "blok", "bloki", "bloków")}${dates.length ? ` · od ${esc(fmtDate(dates[0], false))}` : ""}${st.last ? ` · ostatnio ${esc(fmtDate(st.last, false))}` : ""}</div></div>
+          ${p.id === ui.planId ? '<span class="pill info">aktualny</span>' : `<button class="mini-btn" data-act="libOpen" data-p="${esc(p.id)}">Otwórz</button>`}</div>
+        <div class="lib-kpis"><div><b class="num">${st.days}</b><span>${plural(st.days, "trening", "treningi", "treningów")}</span></div><div><b class="num">${st.sets}</b><span>serii</span></div><div><b class="num">${fmtVol(st.vol)}</b><span>objętość</span></div>${st.ms ? `<div><b class="num">${fmtMin(st.ms)}</b><span>czas</span></div>` : ""}</div>
+        ${blocks ? `<div class="lib-blks">${blocks}</div>` : '<p class="small muted" style="margin:0">Bez bloków.</p>'}</div>`;
+    }).join("");
+    return `${cards || '<div class="card empty"><div class="big">Brak treningów</div><p class="muted">Wybierz gotowy plan albo wpisz swój.</p></div>'}
+      <div class="btn-row"><button class="btn primary" data-act="newPlan">+ Nowy trening</button><button class="btn" data-act="lib" data-v="ready">+ Gotowy plan</button><button class="btn" data-act="sheetIntro">+ Z arkusza</button></div>`;
+  }
+  function libStatsView() {
+    const st = libStats(S.blocks);
+    if (!st.days) return `<div class="card empty"><img class="empty-stork" src="${STORK}" alt=""><div class="big">Jeszcze bez statystyk</div><p class="muted">Pojawią się po pierwszym zapisanym treningu.</p></div>`;
+    const weeks = st.first ? Math.max(1, Math.round(daysDiff(st.first, today()) / 7)) : 1;
+    const top = [...st.ex.entries()].sort((a, b) => b[1].days.size - a[1].days.size || b[1].sets - a[1].sets).slice(0, 6);
+    const maxD = top.length ? top[0][1].days.size : 1;
+    const months = []; let m = today().slice(0, 7);
+    for (let i = 0; i < 6; i++) { months.unshift(m); const [y, mo] = m.split("-").map(Number); m = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`; }
+    const MON = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
+    const maxM = Math.max(1, ...months.map((x) => st.months.get(x) || 0));
+    const perPlan = S.plans.map((p) => ({ p, s: libStats(planBlocks(p.id)) })).filter((x) => x.s.days);
+    return `<div class="card"><div class="label">Od początku${st.first ? ` · od ${esc(fmtDate(st.first, false))}` : ""}</div>
+        <div class="lib-kpis lib-kpis-3"><div><b class="num">${st.days}</b><span>${plural(st.days, "trening", "treningi", "treningów")}</span></div><div><b class="num">${F(st.days / weeks, 1)}</b><span>na tydzień</span></div><div><b class="num">${st.sets}</b><span>serii</span></div>
+        <div><b class="num">${fmtVol(st.vol)}</b><span>objętość</span></div><div><b class="num">${st.ms ? fmtMin(st.ms) : "–"}</b><span>czas${st.tN && st.tN < st.days ? ` (${st.tN} zmierz.)` : ""}</span></div><div><b class="num">${st.tN ? fmtMin(st.ms / st.tN) : "–"}</b><span>średnio na trening</span></div></div></div>
+      <div class="card"><div class="label">Treningi w miesiącach</div><div class="mo-bars" role="img" aria-label="Liczba treningów w ostatnich 6 miesiącach">${months.map((x) => { const n = st.months.get(x) || 0; return `<div class="mo-col"><span class="num">${n || ""}</span><i style="height:${Math.round((n / maxM) * 100)}%"></i><small>${MON[Number(x.slice(5)) - 1]}</small></div>`; }).join("")}</div></div>
+      <div class="card"><div class="label">Najczęściej robione ćwiczenia</div>${top.map(([id, x]) => `<div class="mus-row"><span>${esc(libName(id))}</span><span class="mus-bar"><b style="width:${Math.round((x.days.size / maxD) * 100)}%"></b></span><span class="num">${x.days.size} × · ${x.sets} serii</span></div>`).join("")}</div>
+      ${perPlan.length > 1 ? `<div class="card"><div class="label">Według treningów</div><div class="table-wrap"><table><thead><tr><th>Trening</th><th>Treningi</th><th>Serie</th><th>Objętość</th></tr></thead><tbody>${perPlan.map(({ p, s }) => `<tr><td>${esc(p.name)}</td><td>${s.days}</td><td>${s.sets}</td><td>${fmtVol(s.vol)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+      ${st.omit || st.notes.length ? `<div class="card"><div class="label">Pominięte</div><p class="small" style="margin:0">Pominięte dni: <b>${st.omit}</b></p>${st.notes.slice(0, 5).map((n) => `<div class="sess"><div><b>${esc(n.t)}</b><div class="small muted">${esc(n.what)}${n.at ? " · " + esc(fmtDate(n.at, false)) : ""}</div></div></div>`).join("")}</div>` : ""}`;
+  }
+  // podgląd gotowego planu: pierwszy tydzień zbudowany tak jak przy tworzeniu (bez ciężarów startowych)
+  const progCache = {};
+  function progPreview(p) {
+    if (!progCache[p.id]) {
+      const built = Starter.build(p, {}, E.roundTo, E.rpePct);
+      progCache[p.id] = { week: built.weeks[0] || [], weeks: built.rpeBlock ? 4 : built.weeks.length, cycle: built.cycle };
+    }
+    return progCache[p.id];
+  }
+  const prevRx = (e) => {
+    const sr = `${e.sets || "?"}×${e.reps || "?"}`;
+    if (e.type === "kg") return sr + (e.rpe ? ` @ RPE ${String(e.rpe).replace(".", ",")}` : "");
+    return `${sr} ${intensityText(e)}`;
+  };
+  /** Wiersze dnia złączone po ćwiczeniu: „Squat · 3×5 75% TM, 1×5+ 85% TM”. */
+  function prevDayRows(d) {
+    const rows = [];
+    for (const e of d.entries) { const r = rows[rows.length - 1]; if (r && r.exId === e.exId) r.rx.push(prevRx(e)); else rows.push({ exId: e.exId, tier: e.tier, rx: [prevRx(e)] }); }
+    return rows;
+  }
+  function prevShot(p) {
+    const pv = progPreview(p), d = pv.week[0];
+    if (!d) return "";
+    const rows = prevDayRows(d);
+    return `<div class="shot" aria-hidden="true"><div class="shot-h"><b>${esc(d.name)}</b><span>${rows.length} ${plural(rows.length, "ćwiczenie", "ćwiczenia", "ćwiczeń")}</span></div>
+      ${rows.slice(0, 4).map((r) => `<div class="shot-ex"><b>${esc(libName(r.exId))}</b><span>${esc(r.rx.length > 2 ? r.rx[0] + " …" : r.rx.join(", "))}</span></div>`).join("")}
+      ${rows.length > 4 ? `<div class="shot-more">+ ${rows.length - 4} ${plural(rows.length - 4, "ćwiczenie", "ćwiczenia", "ćwiczeń")}</div>` : ""}</div>`;
+  }
+  function libReady() {
+    const card = (p) => {
+      const pv = progPreview(p);
+      return `<div class="card lib-prog"><button class="lib-prog-b" data-act="libProg" data-v="${p.id}"><div class="lib-plan-t">${esc(p.name)}</div>
+        <div class="small lib-meta">${p.days} ${plural(p.days, "dzień", "dni", "dni")} w tygodniu · ${esc(kindLabel(p))}${pv.weeks > 1 ? ` · rozpiska ${pv.weeks} tyg.` : ""}</div>
+        ${prevShot(p)}<p class="small muted lib-desc">${esc(p.desc)}</p></button>
+        <div class="btn-row"><button class="btn" data-act="libProg" data-v="${p.id}">Cały tydzień</button><button class="btn primary" data-act="startPick" data-v="${p.id}">Wybierz</button></div></div>`;
+    };
+    const lv = ui.libLevel || "all";
+    const list = Starter.PROGRAMS.filter((p) => lv === "all" || p.level === lv);
+    return `<div class="seg" role="group" aria-label="Poziom">${[["all", "Wszystkie"], ["beg", "Zaczynam"], ["mid", "Trenuję dłużej"]].map(([v, n]) => `<button data-act="libLevel" data-v="${v}" aria-pressed="${lv === v}">${n}</button>`).join("")}</div>
+      <p class="small muted" style="margin:0">Sprawdzone, popularne plany. Podgląd pokazuje pierwszy trening. Ciężary wyliczy aplikacja z Twoich ciężarów na start; wszystko możesz potem zmienić.</p>
+      ${list.map(card).join("")}`;
+  }
+  function sheetProg(id) {
+    const p = Starter.PROGRAMS.find((x) => x.id === id); if (!p) return;
+    const pv = progPreview(p);
+    const days = pv.week.map((d) => `<div class="shot shot-full"><div class="shot-h"><b>${esc(d.name)}</b><span>${prevDayRows(d).length} ${plural(prevDayRows(d).length, "ćwiczenie", "ćwiczenia", "ćwiczeń")}</span></div>
+      ${prevDayRows(d).map((r) => `<div class="shot-ex"><b>${esc(libName(r.exId))}${r.tier && /^T\d/.test(r.tier) ? ` <small>${esc(r.tier)}</small>` : ""}</b><span>${esc(r.rx.join(", "))}</span></div>`).join("")}</div>`).join("");
+    openSheet(`<div><h3>${esc(p.name)}</h3><div class="sub">${p.days} ${plural(p.days, "dzień", "dni", "dni")} w tygodniu · ${esc(kindLabel(p))}${pv.weeks > 1 ? ` · rozpiska ${pv.weeks} tyg.` : ""}</div></div>
+      <p class="small muted" style="margin:0">${esc(p.desc)}</p>
+      <div class="label">Tydzień 1${pv.cycle > 1 ? " · kolejne tygodnie zmieniają kolejność treningów" : ""}</div>
+      <div style="display:grid;gap:8px">${days}</div>
+      <div class="btn-row"><button class="btn primary" data-act="startPick" data-v="${p.id}">Wybierz ten plan</button></div>`);
+  }
+  function viewLibrary() {
+    const t = ui.libTab || "mine";
+    const body = t === "stats" ? libStatsView() : t === "ready" ? libReady() : libMine();
+    return `<div class="stack lib"><button class="back-link" data-act="tab" data-tab="train">‹ Trening</button><h2 class="h2">Treningi i plany</h2>
+      <div class="seg" role="tablist" aria-label="Treningi i plany">${[["mine", "Moje treningi"], ["stats", "Statystyki"], ["ready", "Gotowe plany"]].map(([v, n]) => `<button role="tab" data-act="lib" data-v="${v}" aria-pressed="${t === v}" aria-selected="${t === v}">${n}</button>`).join("")}</div>
+      ${body}</div>`;
   }
 
   // ---- Start: najbliższy trening, ten tydzień, Gniazdo (na razie zapowiedź)
@@ -935,7 +1067,7 @@
     }
     const nest = `<div class="card home-nest"><div class="label">Gniazdo · wkrótce</div>
       <p class="small muted" style="margin:0">Tu pojawią się znajomi, czat z trenerem i plany od innych osób. Na razie: gotowe plany.</p>
-      <button class="btn" data-act="startPlan">Gotowe plany</button></div>`;
+      <button class="btn" data-act="lib" data-v="ready">Gotowe plany</button></div>`;
     return `<div class="stack home">${hero}${legNudge()}${backupBanner()}${goalCard()}${week}${nest}</div>`;
   }
 
@@ -3725,6 +3857,11 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     newPlan() { sheetCreate("plan"); },
     createFromSheet(el) { createFromSheet(el.dataset.kind); },
     plans() { sheetPlans(); },
+    lib(el) { ui.libTab = el.dataset.v || "mine"; if (ui.tab !== "library") { ui.tab = "library"; window.scrollTo(0, 0); } closeSheet(true); render(); },
+    libLevel(el) { ui.libLevel = el.dataset.v; render(); },
+    libProg(el) { sheetProg(el.dataset.v); },
+    libBlockSum(el) { sheetBlockSummary(S.blocks.find((b) => b.id === el.dataset.id)); },
+    libOpen(el) { ui.planId = el.dataset.p; selectPlanBlock(el.dataset.id || undefined); ui.tab = "train"; render(); window.scrollTo(0, 0); },
     pickPlan(el) { ui.planId = el.dataset.id; selectPlanBlock(); closeSheet(); window.scrollTo(0, 0); },
     planSettings() { sheetPlanSettings(); },
     bases() { if (ui.planId) sheetBases(ui.planId, false); },
@@ -4146,7 +4283,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       }
       if (ui.tab === "more" && ui.sub) { ui.sub = null; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
       if (ui.tab === "summary") { ui.summary = null; ui.tab = "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
-      if (ui.tab !== "home" && plan()) { ui.tab = ui.tab === "exercises" ? "more" : "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
+      if (ui.tab !== "home" && plan()) { ui.tab = ui.tab === "exercises" ? "more" : ui.tab === "library" ? "train" : "home"; render(); window.scrollTo(0, 0); guard(); armed = false; return; }
       if (!armed) {
         // pierwsze „wstecz” na planie: zostajemy na wpisie bazowym, kolejne naciśnięcie zamknie aplikację
         armed = true; toast("Naciśnij „wstecz” jeszcze raz, aby zamknąć aplikację.");

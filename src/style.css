@@ -737,3 +737,45 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .omit-note .mini-btn { flex: none; color: var(--ink); }
 .res-kg.omit-tag { font-style: italic; }
 :root[data-skin="brand"] .day-st.sk { background: var(--surface-2); border-color: var(--line); color: var(--muted); }
+
+/* ---------- Treningi i plany (podstrona Treningu, 15.12.2026) ---------- */
+.lib .seg button { font-size: 0.8125rem; }
+.lib-plan, .lib-prog { display: grid; gap: 0.75rem; }
+.lib-plan.cur { border-color: color-mix(in srgb, var(--brand-red, var(--accent)) 45%, var(--line)); }
+.lib-plan-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.625rem; }
+.lib-plan-t { font-size: 1.125rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.lib-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); gap: 0.5rem; }
+.lib-kpis-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0.75rem; }
+.lib-kpis > div { display: grid; }
+.lib-kpis b { font-size: 1.0625rem; font-weight: 800; white-space: nowrap; }
+.lib-kpis span { font-size: 0.75rem; color: var(--muted); }
+.lib-blks { display: grid; border-top: 1px solid var(--line); }
+.lib-blk { display: flex; align-items: center; gap: 0.5rem; border-bottom: 1px solid var(--line); }
+.lib-blk:last-child { border-bottom: 0; }
+.lib-blk-open { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; border: 0; background: none; color: var(--ink); padding: 0.625rem 0; font: inherit; }
+.lib-blk-open b { font-weight: 700; overflow-wrap: anywhere; }
+.lib-prog-b { display: grid; gap: 0.5rem; text-align: left; border: 0; background: none; padding: 0; color: var(--ink); font: inherit; }
+.lib-meta { color: var(--ink-2); font-weight: 600; }
+.lib-desc { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* „zrzut ekranu” planu: miniatura pierwszego dnia w wyglądzie karty dnia z aplikacji */
+.shot { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); padding: 0.5rem 0.75rem; display: grid; gap: 0.3125rem; font-size: 0.8125rem; }
+.shot-h { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; padding-bottom: 0.25rem; border-bottom: 1px solid var(--line); }
+.shot-h b { font-size: 0.875rem; overflow-wrap: anywhere; }
+.shot-h span { color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+.shot-ex { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; align-items: baseline; }
+.shot-ex b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shot-ex small { color: var(--muted); font-weight: 600; }
+.shot-ex span { color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+.shot-full .shot-ex { grid-template-columns: 1fr; gap: 0; padding: 0.125rem 0; }
+.shot-full .shot-ex b { white-space: normal; }
+.shot-full .shot-ex span { text-align: left; font-size: 0.8125rem; }
+.shot-more { color: var(--muted); font-size: 0.75rem; }
+:root[data-skin="brand"] .shot-ex b { color: var(--brand-red, #E63946); }
+/* treningi w miesiącach */
+.mo-bars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.5rem; align-items: end; height: 7rem; margin-top: 0.5rem; }
+.mo-col { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; height: 100%; gap: 0.25rem; }
+.mo-col i { align-self: end; width: 70%; min-height: 2px; border-radius: 0.375rem 0.375rem 0 0; background: var(--brand-red, var(--accent)); }
+.mo-col span { font-size: 0.75rem; font-weight: 700; }
+.mo-col small { font-size: 0.6875rem; color: var(--muted); }
+.lib .mus-row { grid-template-columns: minmax(0, 9rem) 1fr auto; }
+.lib .mus-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
