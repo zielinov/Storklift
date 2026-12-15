@@ -424,7 +424,7 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 :root[data-skin="brand"] .day-head, :root[data-skin="brand"] .nw-day-head { background: var(--surface); border-bottom-color: var(--line); }
 :root[data-skin="brand"] .exg { border-bottom-color: var(--line); }
 :root[data-skin="brand"] .entry { border-top-color: var(--line); }
-:root[data-skin="brand"] .exg-name { color: var(--ink); }
+:root[data-skin="brand"] .exg-name { color: var(--brand-red, #E63946); } /* nazwy ćwiczeń w planie czerwone (zmiana Pawła w artefakcie, 15.12.2026) */
 :root[data-skin="brand"] .rx-main, :root[data-skin="brand"] .res-kg { font-weight: 700; }
 :root[data-skin="brand"] .day-add { color: var(--accent); }
 :root[data-skin="brand"] .btn.primary { background: var(--brand-red, #E63946); border-color: var(--brand-red, #E63946); color: #fff; font-weight: 800; }
