@@ -3242,33 +3242,43 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     }
     return { kind: "export", planName: planName || "Plan z arkusza", blocks, bases, created, logs, entries };
   }
-  // format 2: szablon (kolumny: Tydzień, Dzień, Ćwiczenie, Serie, Powtórzenia, Intensywność, Notatka)
+  // format 2: szablon. Nowy (15.12.2026): zakładka na każdy dzień („Dzień 1”…, nazwa dnia w B1), kolumny Ćwiczenie, Serie,
+  // Powtórzenia, Intensywność (RPE / kg / % TM / % e1RM / mniej o %), Wartość, Notatka. Stary: jedna zakładka z kolumnami Tydzień i Dzień.
+  const TPL_KIND = { rpe: (v) => `RPE ${v}`, kg: (v) => `${v} kg`, "% tm": (v) => `${v}% TM`, "% e1rm": (v) => `${v}% e1RM`, "mniej o %": (v) => `-${v}%` };
   function parseTemplate(sheets, fileName) {
+    const created = {}; const weeks = new Map(); let entries = 0;
     for (const sh of sheets) {
       const hi = sh.rows.findIndex((r) => r && r.some((c) => c && /^ćwiczenie$/i.test(String(c.v).trim())));
       if (hi < 0) continue;
       const head = sh.rows[hi].map((c) => String(c ? c.v : "").trim().toLowerCase());
       const col = (re) => head.findIndex((h) => re.test(h));
-      const cW = col(/^tydzie/), cD = col(/^dzie/), cE = col(/^ćwiczenie/), cS = col(/^serie/), cR = col(/^powt/), cI = col(/^intensyw|^ciężar|^rpe/), cN = col(/^notatk|^uwag/);
-      const created = {}; const weeks = new Map(); let entries = 0;
+      const cW = col(/^tydzie/), cD = col(/^dzie/), cE = col(/^ćwiczenie/), cS = col(/^serie/), cR = col(/^powt/), cI = col(/^intensyw|^ciężar|^rpe|^rodzaj/), cV = col(/^warto/), cN = col(/^notatk|^uwag/);
+      // nazwa dnia dla zakładki bez kolumny „Dzień”: komórka obok „Nazwa dnia” nad tabelą, inaczej nazwa zakładki
+      let sheetDay = sh.name;
+      for (let ri = 0; ri < hi; ri++) { const r = sh.rows[ri]; if (r && /^nazwa dnia/i.test(cstr(r, 0)) && cstr(r, 1)) sheetDay = cstr(r, 1); }
       for (let ri = hi + 1; ri < sh.rows.length; ri++) {
         const r = sh.rows[ri]; if (!r) continue;
         const exN = cstr(r, cE); if (!exN) continue;
         const wk = cW >= 0 ? (pnum(cv(r, cW)) || 1) : 1;
-        const dn = cD >= 0 ? (cstr(r, cD) || "Dzień 1") : "Dzień 1";
+        const dn = cD >= 0 ? (cstr(r, cD) || "Dzień 1") : sheetDay;
         if (!weeks.has(wk)) weeks.set(wk, new Map());
         const days = weeks.get(wk); if (!days.has(dn)) days.set(dn, []);
-        const it = parseIntensity(cI >= 0 ? cstr(r, cI) : "");
+        let iTxt = cI >= 0 ? cstr(r, cI) : "";
+        const vTxt = cV >= 0 ? cstr(r, cV).replace(/\s*(kg|%)$/i, "") : "";
+        const kind = TPL_KIND[iTxt.toLowerCase()];
+        if (kind) iTxt = vTxt ? kind(vTxt) : "";
+        else if (vTxt && iTxt) iTxt = `${iTxt} ${vTxt}`;
+        else if (vTxt) iTxt = vTxt;
+        const it = parseIntensity(iTxt);
         const exId = exerciseByName(exN, created);
         const e = { id: E.uid(), exId, sets: cS >= 0 ? (cstr(r, cS) || null) : null, reps: cR >= 0 ? (cstr(r, cR) || null) : null, type: it.type, value: it.value, rpe: it.rpe, prog: { m: "none", step: 0 }, note: [it.note, cN >= 0 ? cstr(r, cN) : ""].filter(Boolean).join(" · ") || null, log: null };
         if (it.ref) { const rid = exerciseByName(it.ref, created); if (rid && rid !== exId) e.refEx = rid; }
         days.get(dn).push(e); entries++;
       }
-      if (!entries) continue;
-      const ws = [...weeks.keys()].sort((a, b) => a - b).map((k) => ({ days: [...weeks.get(k).entries()].map(([name, ents]) => ({ id: E.uid(), name, date: null, entries: ents })) }));
-      return { kind: "template", planName: String(fileName || "Plan z arkusza").replace(/\.(xlsx|csv)$/i, ""), blocks: [{ id: "b" + E.uid(), name: "Blok 1", start: null, weeks: ws }], bases: {}, created, logs: 0, entries };
     }
-    return null;
+    if (!entries) return null;
+    const ws = [...weeks.keys()].sort((a, b) => a - b).map((k) => ({ days: [...weeks.get(k).entries()].map(([name, ents]) => ({ id: E.uid(), name, date: null, entries: ents })) }));
+    return { kind: "template", planName: String(fileName || "Plan z arkusza").replace(/\.(xlsx|csv)$/i, "").replace(/^szablon-planu$/i, "Mój plan"), blocks: [{ id: "b" + E.uid(), name: "Blok 1", start: null, weeks: ws }], bases: {}, created, logs: 0, entries };
   }
   let sheetImport = null;
   async function sheetFile(file) {
@@ -3283,7 +3293,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     if (!res || !res.entries) {
       openSheet(`<div><h3>Nie rozpoznałem tego arkusza</h3></div>
         <p style="margin:0">Aplikacja czyta dwa rodzaje arkuszy: wyeksportowany z aplikacji i szablon planu. Każdy trener układa arkusz inaczej, więc innego formatu na razie nie odczytam.</p>
-        <p class="small muted" style="margin:0">Pobierz szablon, przepisz do niego plan (kolumny: Tydzień, Dzień, Ćwiczenie, Serie, Powtórzenia, Intensywność) i wczytaj go tutaj.</p>
+        <p class="small muted" style="margin:0">Pobierz szablon (zakładka na każdy dzień, listy z ćwiczeniami z biblioteki), przepisz do niego plan i wczytaj go tutaj.</p>
         <div class="btn-row"><button class="btn primary" data-act="sheetTemplate">Pobierz szablon</button></div>`);
       return;
     }
@@ -3329,28 +3339,47 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     closeSheet(); window.scrollTo(0, 0);
     toast(`Wczytano plan „${name}”.`);
   }
-  // szablon planu do pobrania (przykład: tydzień planu 5×5 i trójboju na RPE)
+  // szablon planu do pobrania (prośba Pawła 15.12.2026): zakładka na każdy z 7 dni, 15 wierszy na ćwiczenia (można pisać dalej),
+  // listy rozwijane: ćwiczenia z biblioteki (w Google Sheets i nowym Excelu z podpowiedziami przy pisaniu), serie, powtórzenia, rodzaj intensywności
   async function downloadTemplate() {
     const SB = xlStyleBook(), st = SB.style;
-    const H = ["Tydzień", "Dzień", "Ćwiczenie", "Serie", "Powtórzenia", "Intensywność", "Notatka"];
-    const ex = [
-      [1, "Dzień 1", "Competition Squat", 3, 5, "80 kg", ""], [1, "Dzień 1", "Competition Bench Press", 3, 5, "RPE 8", ""], [1, "Dzień 1", "Lat Pulldown", 3, 10, "", "ciężar dobierasz sam"],
-      [1, "Dzień 2", "Competition Deadlift", 1, 3, "85% TM", "TM wpiszesz w aplikacji"], [1, "Dzień 2", "Competition Deadlift", 2, 3, "-10%", "lżej o 10% od serii wyżej"], [1, "Dzień 2", "Overhead Press", 3, 8, "RPE 7", ""],
-      [2, "Dzień 1", "Competition Squat", 3, 5, "82,5 kg", ""], [2, "Dzień 1", "Competition Bench Press", 3, 5, "RPE 8,5", ""], [2, "Dzień 1", "Lat Pulldown", 3, 10, "", ""],
-    ];
-    const rows = [{ h: 22, cells: H.map((v) => ({ v, s: st({ font: "white", fill: "434343" }) })) }].concat(ex.map((r, i) => ({ cells: r.map((v) => ({ v, s: st({ fill: XL_ROW[i % 2], border: "RB" }) })) })));
+    const ROWS = 15, DV_ROWS = 200, H = ["Ćwiczenie", "Serie", "Powtórzenia", "Intensywność", "Wartość", "Notatka"];
+    const names = [...new Set([...Object.values(Starter.library()).map((x) => x.name), ...Object.values(S.exercises).map((x) => x.name)])].filter(Boolean).sort((a, b) => a.localeCompare(b));
+    const SETS = ["1", "2", "3", "4", "5", "6", "8", "10"], REPS = ["1", "2", "3", "4", "5", "6", "8", "10", "12", "15", "20", "3-5", "6-8", "8-10", "8-12", "10-15", "12-15", "MAX"];
+    const KINDS = ["RPE", "kg", "% TM", "% e1RM", "mniej o %"];
+    const lists = [{ cells: [{ v: "Ćwiczenia z biblioteki", s: st({ font: "b" }) }, { v: "Serie", s: st({ font: "b" }) }, { v: "Powtórzenia", s: st({ font: "b" }) }, { v: "Intensywność", s: st({ font: "b" }) }] }];
+    for (let i = 0; i < Math.max(names.length, REPS.length); i++) lists.push({ cells: [names[i] != null ? { v: names[i] } : null, SETS[i] != null ? { v: SETS[i] } : null, REPS[i] != null ? { v: REPS[i] } : null, KINDS[i] != null ? { v: KINDS[i] } : null] });
+    const hd = st({ font: "white", fill: "121316", h: "center" }), hdL = st({ font: "white", fill: "121316" });
+    const daySheet = (n) => {
+      const rows = [
+        { h: 24, cells: [{ v: "Nazwa dnia:", s: st({ font: "b" }) }, { v: `Dzień ${n}`, s: st({ font: "b", fill: "FDECEE", border: "B" }) }, { v: "", s: st({ fill: "FDECEE", border: "B" }) }, { v: "", s: st({ fill: "FDECEE", border: "B" }) }] },
+        { h: 20, cells: [{ v: n === 1 ? "Wpisz albo wybierz z listy. Zostaw dzień pusty, jeśli go nie ma — aplikacja go pominie. Potrzebujesz więcej wierszy? Pisz dalej pod tabelą." : "Pusty dzień zostanie pominięty.", s: st({ font: "sub" }) }] },
+        { h: 22, cells: H.map((v, i) => ({ v, s: i === 0 || i === 5 ? hdL : hd })) },
+      ];
+      for (let i = 0; i < ROWS; i++) {
+        const f = i % 2 ? "F3F3F3" : "FFFFFF";
+        rows.push({ h: 20, cells: H.map((_, ci) => ({ v: "", s: st({ fill: f, border: "RB", h: ci >= 1 && ci <= 4 ? "center" : undefined }) })) });
+      }
+      const last = 3 + DV_ROWS;
+      return { name: `Dzień ${n}`, xml: xlSheet(rows, { widths: [36, 8, 13, 15, 10, 30], freezeRow: 3, open: true, active: n === 1, merges: ["B1:D1"], dv: [
+        { ref: `A4:A${last}`, list: `Listy!$A$2:$A$${names.length + 1}`, title: "Ćwiczenie", prompt: "Zacznij pisać albo wybierz z listy (nazwy jak w aplikacji). Nowa nazwa też zadziała." },
+        { ref: `B4:B${last}`, list: `Listy!$B$2:$B$${SETS.length + 1}`, title: "Serie", prompt: "Liczba serii. Możesz wpisać też inną." },
+        { ref: `C4:C${last}`, list: `Listy!$C$2:$C$${REPS.length + 1}`, title: "Powtórzenia", prompt: "Liczba albo zakres, np. 8-10, albo MAX." },
+        { ref: `D4:D${last}`, list: `Listy!$D$2:$D$${KINDS.length + 1}`, title: "Intensywność", prompt: "RPE, kg, % TM, % e1RM albo „mniej o %” (lżej od serii wyżej). Puste = ciężar dobierasz sam." },
+      ] }) };
+    };
     const info = [
-      "Jak wypełnić szablon",
-      "• Jeden wiersz = jedno ćwiczenie (albo jedna grupa serii) w danym dniu.",
-      "• Tydzień: numer tygodnia (1, 2, 3…). Dzień: nazwa dnia, np. „Dzień 1” albo „Poniedziałek”.",
-      "• Ćwiczenie: nazwa po angielsku jak w aplikacji, np. Competition Squat. Nowe nazwy dodadzą się same.",
-      "• Serie i Powtórzenia: liczby albo zakres, np. 3 i 8-10, albo MAX.",
-      "• Intensywność: „80 kg” (stały ciężar), „RPE 8”, „75%” albo „75% TM” (procent Training maxa), „70% e1RM”, „-10%” (lżej od serii wyżej). Puste = ciężar dobierasz sam.",
-      "• Notatka: dowolny tekst. Można zostawić puste.",
-      "Gotowy plik wczytasz w aplikacji: lista treningów → „+ Z arkusza”. Działa też eksport z Google Sheets (Plik → Pobierz → .xlsx albo .csv).",
-    ].map((v, i) => ({ h: i ? 20 : 26, cells: [{ v, s: st({ font: i ? "n" : "title" }) }] }));
-    const sheets = [{ name: "Plan", xml: xlSheet(rows, { widths: [10, 14, 30, 8, 13, 16, 30], freezeRow: 1 }) }, { name: "Instrukcja", xml: xlSheet(info, { widths: [120] }) }];
-    const wbx = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((x, i) => `<sheet name="${x.name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`;
+      "Szablon planu Storklift",
+      "1. Każda zakładka na dole to jeden dzień treningowy (Dzień 1 … Dzień 7). W komórce obok „Nazwa dnia” możesz wpisać np. „Przysiad i wyciskanie”.",
+      "2. Jeden wiersz = jedno ćwiczenie (albo grupa serii). Ćwiczenie wybierasz z listy albo zaczynasz pisać — arkusz podpowiada nazwy z biblioteki aplikacji.",
+      "3. Serie i Powtórzenia: wybierz z listy albo wpisz własne (np. 8-10, MAX).",
+      "4. Intensywność + Wartość: RPE 8 · kg 80 · % TM 75 (procent Training maxa) · % e1RM 70 · mniej o % 10 (lżej od serii wyżej). Puste = ciężar dobierasz sam.",
+      "5. Puste dni i puste wiersze aplikacja pominie. Więcej niż 15 ćwiczeń? Pisz dalej pod tabelą — listy działają do 200. wiersza.",
+      "6. To jeden tydzień planu. Kolejne tygodnie zbudujesz w aplikacji przyciskiem „+ tydzień” (z progresją).",
+      "Gotowy plik wczytasz w aplikacji: Trening → Moje treningi i gotowe plany → „+ Z arkusza”. Z Google Sheets: Plik → Pobierz → Microsoft Excel (.xlsx).",
+    ].map((v, i) => ({ h: i ? 22 : 28, cells: [{ v, s: st({ font: i ? "n" : "title" }) }] }));
+    const sheets = [{ name: "Instrukcja", xml: xlSheet(info, { widths: [130] }) }, ...[1, 2, 3, 4, 5, 6, 7].map(daySheet), { name: "Listy", hidden: true, xml: xlSheet(lists, { widths: [40, 8, 13, 14], open: true }) }];
+    const wbx = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="1"/></bookViews><sheets>${sheets.map((x, i) => `<sheet name="${xesc(x.name)}" sheetId="${i + 1}"${x.hidden ? ' state="hidden"' : ""} r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`;
     const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((x, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
     const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((x, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
     const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
@@ -3360,7 +3389,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
   function sheetSheetIntro() {
     openSheet(`<div><h3>Plan z arkusza</h3><div class="sub">Excel, Google Sheets albo LibreOffice (plik .xlsx lub .csv)</div></div>
       <p style="margin:0">Aplikacja odczyta dwa rodzaje arkuszy:</p>
-      <ul style="margin:0;padding-left:1.1rem"><li><b>Szablon planu</b> — pobierz go, przepisz swój plan (np. od trenera) i wczytaj.</li><li><b>Arkusz wyeksportowany z tej aplikacji</b> — razem z wynikami i Training maxem.</li></ul>
+      <ul style="margin:0;padding-left:1.1rem"><li><b>Szablon planu</b> — zakładka na każdy dzień tygodnia, ćwiczenia, serie, powtórzenia i intensywność wybierasz z list. Pobierz go, przepisz swój plan (np. od trenera) i wczytaj.</li><li><b>Arkusz wyeksportowany z tej aplikacji</b> — razem z wynikami i Training maxem.</li></ul>
       <p class="small muted" style="margin:0">Dowolnego innego arkusza na razie nie odczytam, bo każdy trener układa go inaczej.</p>
       <div class="btn-row"><button class="btn primary" data-act="sheetPick">Wybierz plik</button><button class="btn" data-act="sheetTemplate">Pobierz szablon</button></div>`);
   }
@@ -3482,14 +3511,16 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     };
     const body = rows.map((row, ri) => `<row r="${ri + 1}" ht="${row.h || 17}" customHeight="1">${row.cells.map((c, ci) => cell(c, ri, ci)).join("")}</row>`).join("");
     const n = opts.widths.length;
-    const cols = `<cols>${opts.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}<col min="${n + 1}" max="16384" width="9" hidden="1"/></cols>`;
+    const cols = `<cols>${opts.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}${opts.open ? "" : `<col min="${n + 1}" max="16384" width="9" hidden="1"/>`}</cols>`;
     const fr = opts.freezeRow || 0, fc = opts.freezeCol || 0;
     const tl = `${colL(fc)}${fr + 1}`;
     const pane = fr || fc ? `<pane${fc ? ` xSplit="${fc}"` : ""}${fr ? ` ySplit="${fr}"` : ""} topLeftCell="${tl}" activePane="${fr && fc ? "bottomRight" : fr ? "bottomLeft" : "topRight"}" state="frozen"/>` : "";
     const views = `<sheetViews><sheetView showGridLines="0" workbookViewId="0"${opts.active ? ' tabSelected="1"' : ""}>${pane}</sheetView></sheetViews>`;
     const merges = opts.merges && opts.merges.length ? `<mergeCells count="${opts.merges.length}">${opts.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
     const cf = opts.cf && opts.cf.length ? opts.cf.map((ref, i) => `<conditionalFormatting sqref="${ref}"><cfRule type="expression" dxfId="0" priority="${i + 1}"><formula>_xlfn.ISFORMULA(${ref.split(":")[0]})</formula></cfRule></conditionalFormatting>`).join("") : "";
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${views}<sheetFormatPr defaultRowHeight="17" zeroHeight="1"/>${cols}<sheetData>${body}</sheetData>${merges}${cf}</worksheet>`;
+    // listy rozwijane (szablon planu): {ref, list: "A,B" albo zakres "Listy!$A$2:$A$9", prompt}; bez błędu przy własnym wpisie
+    const dv = opts.dv && opts.dv.length ? `<dataValidations count="${opts.dv.length}">${opts.dv.map((d) => `<dataValidation type="list" allowBlank="1" showInputMessage="${d.prompt ? 1 : 0}" showErrorMessage="0"${d.prompt ? ` promptTitle="${xesc(d.title || "")}" prompt="${xesc(d.prompt)}"` : ""} sqref="${d.ref}"><formula1>${xesc(d.list.includes("!") ? d.list : `"${d.list}"`)}</formula1></dataValidation>`).join("")}</dataValidations>` : "";
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${views}<sheetFormatPr defaultRowHeight="17"${opts.open ? "" : ' zeroHeight="1"'}/>${cols}<sheetData>${body}</sheetData>${merges}${cf}${dv}</worksheet>`;
   }
   function buildXlsx(pid, withF) {
     const p = S.plans.find((x) => x.id === pid);
