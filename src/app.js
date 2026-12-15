@@ -51,16 +51,20 @@
 
   // Wygląd: rozmiar i styl zapisujemy na tym urządzeniu (telefon i komputer mogą mieć inne).
   const SKINS = {
-    brand: { name: "Storklift", desc: "Biało-czerwony jak logo. Jasny lub ciemny jak telefon.", sw: ["#f4f5f7", "#e63946", "#121316", "#ffffff"], fonts: "family=Inter:wght@400;500;600;700;800" },
+    brand: { name: "Storklift", desc: "Biało-czerwony jak logo. Jasny albo ciemny.", sw: ["#f4f5f7", "#e63946", "#121316", "#ffffff"], fonts: "family=Inter:wght@400;500;600;700;800" },
     pomost: { name: "Pomost", desc: "Czerń pomostu, ostre krawędzie, kolory talerzy.", sw: ["#0a0a0b", "#ffd31a", "#e8352d", "#2563ff"], fonts: "family=Big+Shoulders+Display:wght@600;700;800&family=Archivo:wght@400;500;600;700" },
   };
   const SIZES = [{ v: 0.875, name: "Mały" }, { v: 1, name: "Standard" }, { v: 1.15, name: "Duży" }, { v: 1.3, name: "Bardzo duży" }];
   // domyślny styl: Storklift (marka); dawny „Notes” zastąpiony przez Storklift (01.12.2026)
   const look = (() => { let l; try { l = { scale: 1, skin: "brand", ...JSON.parse(localStorage.getItem("trening-look") || "{}") }; } catch { l = { scale: 1, skin: "brand" }; } if (!SKINS[l.skin]) l.skin = "brand"; return l; })();
+  let themeOwn = false; // czy to aplikacja ustawiła data-theme (żeby „Jak telefon” nie kasował ustawienia aplikacji Claude)
   function applyLook() {
     const root = document.documentElement;
     root.style.fontSize = 16 * (look.scale || 1) + "px";
     if (look.skin && look.skin !== "calm") root.setAttribute("data-skin", look.skin); else root.removeAttribute("data-skin");
+    // jasny / ciemny: „auto” = jak telefon (bez atrybutu; w Claude decyduje aplikacja Claude)
+    if (look.theme === "light" || look.theme === "dark") { root.setAttribute("data-theme", look.theme); themeOwn = true; }
+    else if (themeOwn) { root.removeAttribute("data-theme"); themeOwn = false; }
     const sk = SKINS[look.skin];
     if (sk && sk.fonts && !document.getElementById("font-" + look.skin)) {
       const l = document.createElement("link"); l.id = "font-" + look.skin; l.rel = "stylesheet";
@@ -1759,7 +1763,8 @@
         <p class="small muted" style="margin:0">${adv() ? "Wszystkie narzędzia: % Training maxa, % e1RM, serie z top seta, progresje, Training max, eksport do arkusza i dla AI, ustawienia obliczeń." : "Plan, zapis wyników z podpowiedzią ciężaru i postęp. Plany na RPE i kilogramach. Narzędzia dla zaawansowanych (Training max, procenty, progresje, eksporty) włączysz w widoku zaawansowanym."}</p></div>
       <div class="card" style="display:grid;gap:12px"><div class="label">Wygląd na tym urządzeniu</div>
         <div class="field"><span>Rozmiar interfejsu</span><div class="seg seg-size" role="group" aria-label="Rozmiar interfejsu">${sizes}</div></div>
-        <div class="field"><span>Styl</span><div class="look-grid">${skins}</div></div></div>`,
+        <div class="field"><span>Styl</span><div class="look-grid">${skins}</div></div>
+        ${look.skin === "brand" ? `<div class="field"><span>Jasny czy ciemny</span><div class="seg" role="group" aria-label="Jasny czy ciemny">${[["auto", "Jak telefon"], ["light", "Jasny"], ["dark", "Ciemny"]].map(([v, n]) => `<button data-act="lookTheme" data-v="${v}" aria-pressed="${(look.theme || "auto") === v}">${n}</button>`).join("")}</div></div>` : `<p class="small muted" style="margin:0">Pomost jest zawsze ciemny.</p>`}</div>`,
       save: () => `      <div class="card" style="display:grid;gap:8px"><div class="label">Zapis</div>
         <label class="check"><input type="checkbox" data-change="settingBool" data-key="perSet" ${s.perSet ? "checked" : ""}> Zapisuj każdą serię osobno (ćwiczenia z kilkoma seriami)</label>
         <p class="small muted" style="margin:0">Domyślnie zapisujesz tylko ostatnią serię — to wystarcza do e1RM i sugestii. Włącz, jeśli chcesz mieć w dzienniku każdą serię z ciężarem, powtórzeniami i RPE.</p>
@@ -3985,6 +3990,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     shareSave() { shareSave(); },
     lookScale(el) { look.scale = parseFloat(el.dataset.v) || 1; applyLook(); render(); },
     lookSkin(el) { look.skin = el.dataset.v; applyLook(); render(); },
+    lookTheme(el) { look.theme = el.dataset.v; applyLook(); render(); },
     importJson() { $("#f-import").click(); },
     feedback() { sheetFeedback(); },
     fbKind(el) { fbKind = FEEDBACK_KINDS.includes(el.dataset.v) ? el.dataset.v : "Inne"; $$('[data-act="fbKind"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === fbKind))); },

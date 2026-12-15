@@ -407,7 +407,9 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 }
 :root[data-skin="brand"][data-theme="dark"] {
   --bg: #0A0A0C; --surface: #121316; --surface-2: #1B1D22; --ink: #F8F9FA; --ink-2: #C9CCD2; --muted: #9A9FA8; --line: #23252B;
-  --accent: #FF6B76; --accent-soft: #3A1A1E; --bad: #FF6B76; --bad-soft: #3A1A1E;
+  --accent: #FF6B76; --accent-ink: #FFFFFF; --accent-soft: #3A1A1E;
+  --good: #57C98B; --good-soft: #15301F; --warn: #EAA94A; --warn-soft: #34260F; --bad: #FF6B76; --bad-soft: #3A1A1E;
+  --shadow: 0 10px 30px rgba(0, 0, 0, .5);
   --d1: #6B6F78; --d2: #6B6F78; --d3: #6B6F78; --d4: #6B6F78; --d5: #6B6F78; --d6: #6B6F78; --d7: #6B6F78;
   --d1-ink: #F8F9FA; --d2-ink: #F8F9FA; --d3-ink: #F8F9FA; --d4-ink: #F8F9FA; --d5-ink: #F8F9FA; --d6-ink: #F8F9FA; --d7-ink: #F8F9FA;
   color-scheme: dark;
