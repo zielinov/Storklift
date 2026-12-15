@@ -717,7 +717,7 @@
     const wbar = w && w.days.length ? `<div class="wk-prog"><div class="wk-prog-t"><span>Tydzień ${ui.wi + 1}</span><span><b>${wDone}</b> z ${w.days.length} ${plural(w.days.length, "treningu", "treningów", "treningów")}</span></div><div class="wk-prog-bar"><i style="width:${Math.round(wDone / w.days.length * 100)}%"></i></div></div>` : "";
     const closedBar = b.closed ? `<div class="omit-note"><span><b>Blok zakończony</b> · ${esc(fmtDate(b.closed.at))}${b.closed.note ? ` · ${esc(b.closed.note)}` : ""}</span><button class="mini-btn" data-act="blockSummary">Podsumowanie</button></div>` : "";
     return top + `<div class="stack">${closedBar}${wbar}${days}${empty}
-      <div class="links-row"><button class="btn" data-act="lib" data-v="mine">Moje treningi i gotowe plany</button></div></div>`;
+      <button class="card lib-link" data-act="lib" data-v="mine"><span class="lib-link-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h8M8 16h5"/></svg></span><span class="lib-link-t"><b>Moje treningi i gotowe plany</b><span>Historia, statystyki, gotowe plany</span></span><span class="chev" aria-hidden="true">›</span></button></div>`;
   }
 
   // ---- Treningi i plany (podstrona Treningu, prośba Pawła 15.12.2026): moje treningi, statystyki, gotowe plany z podglądem
@@ -748,6 +748,8 @@
     st.notes.sort((a, b) => b.at.localeCompare(a.at));
     return st;
   }
+  // zwinięte karty planów w „Moje treningi” (prośba Pawła 15.12.2026), zapamiętane na urządzeniu
+  const libFolded = new Set((() => { try { return JSON.parse(localStorage.getItem("trening-libfold") || "[]"); } catch { return []; } })());
   const fmtVol = (v) => (v >= 1000 ? `${F(v / 1000, 1)} t` : v > 0 ? `${F(Math.round(v))} kg` : "–");
   function libMine() {
     const plans = [...S.plans].sort((a, b) => (b.id === ui.planId) - (a.id === ui.planId) || byActivityDesc(planBlocks(a.id).sort(byActivityDesc)[0] || {}, planBlocks(b.id).sort(byActivityDesc)[0] || {}));
@@ -762,21 +764,41 @@
           <span class="small muted">${esc(fmtDate(blockFirstDate(b), false))} · ${b.weeks.length} tyg. · ${done} z ${days} ${plural(days, "treningu", "treningów", "treningów")}</span></button>
           <button class="mini-btn" data-act="libBlockSum" data-id="${esc(b.id)}">Podsumowanie</button></div>`;
       }).join("");
-      return `<div class="card lib-plan${p.id === ui.planId ? " cur" : ""}"><div class="lib-plan-h"><div><div class="lib-plan-t">${esc(p.name)}</div>
-          <div class="small muted">${list.length} ${plural(list.length, "blok", "bloki", "bloków")}${dates.length ? ` · od ${esc(fmtDate(dates[0], false))}` : ""}${st.last ? ` · ostatnio ${esc(fmtDate(st.last, false))}` : ""}</div></div>
+      const fold = libFolded.has(p.id);
+      return `<div class="card lib-plan${p.id === ui.planId ? " cur" : ""}"><div class="lib-plan-h"><button class="lib-plan-tog" data-act="libFold" data-p="${esc(p.id)}" aria-expanded="${!fold}"><span class="chev" aria-hidden="true">›</span><span class="lib-plan-tt"><span class="lib-plan-t">${esc(p.name)}</span>
+          <span class="small muted">${list.length} ${plural(list.length, "blok", "bloki", "bloków")}${dates.length ? ` · od ${esc(fmtDate(dates[0], false))}` : ""}${st.last ? ` · ostatnio ${esc(fmtDate(st.last, false))}` : ""}</span></span></button>
           ${p.id === ui.planId ? '<span class="pill info">aktualny</span>' : `<button class="mini-btn" data-act="libOpen" data-p="${esc(p.id)}">Otwórz</button>`}</div>
-        <div class="lib-kpis"><div><b class="num">${st.days}</b><span>${plural(st.days, "trening", "treningi", "treningów")}</span></div><div><b class="num">${st.sets}</b><span>serii</span></div><div><b class="num">${fmtVol(st.vol)}</b><span>objętość</span></div>${st.ms ? `<div><b class="num">${fmtMin(st.ms)}</b><span>czas</span></div>` : ""}</div>
-        ${blocks ? `<div class="lib-blks">${blocks}</div>` : '<p class="small muted" style="margin:0">Bez bloków.</p>'}</div>`;
+        ${fold ? "" : `<div class="lib-kpis"><div><b class="num">${st.days}</b><span>${plural(st.days, "trening", "treningi", "treningów")}</span></div><div><b class="num">${st.sets}</b><span>serii</span></div><div><b class="num">${fmtVol(st.vol)}</b><span>objętość</span></div>${st.ms ? `<div><b class="num">${fmtMin(st.ms)}</b><span>czas</span></div>` : ""}</div>
+        ${blocks ? `<div class="lib-blks">${blocks}</div>` : '<p class="small muted" style="margin:0">Bez bloków.</p>'}`}</div>`;
     }).join("");
     return `${cards || '<div class="card empty"><div class="big">Brak treningów</div><p class="muted">Wybierz gotowy plan albo wpisz swój.</p></div>'}
       <div class="btn-row"><button class="btn primary" data-act="newPlan">+ Nowy trening</button><button class="btn" data-act="lib" data-v="ready">+ Gotowy plan</button><button class="btn" data-act="sheetIntro">+ Z arkusza</button></div>`;
   }
+  // postęp na planie (prośba Pawła 15.12.2026): zmiana e1RM na tydzień i total trójboju od pierwszego do ostatniego treningu planu
+  function planProg(s) {
+    if (!s.first || !s.last) return null;
+    const lo = s.first.slice(0, 10), hi = s.last.slice(0, 10);
+    const rows = [...s.ex.keys()].filter((id) => S.exercises[id] && !S.exercises[id].bw).map((id) => {
+      const ss = E.analyze(S, id).sessions.filter((x) => x.reliable && !x.skipped && x.date && x.date.slice(0, 10) >= lo && x.date.slice(0, 10) <= hi);
+      if (!ss.length) return null;
+      return { id, end: ss[ss.length - 1].value, d: ss.length > 1 ? ss[ss.length - 1].value - ss[0].value : null };
+    }).filter(Boolean);
+    const comp = rows.filter((r) => S.exercises[r.id].comp);
+    const use = (comp.some((r) => r.d != null) ? comp : rows).filter((r) => r.d != null);
+    const wks = Math.max(1, daysDiff(lo, hi) / 7);
+    const perWeek = use.length ? use.reduce((a, r) => a + r.d, 0) / wks : null;
+    const fams = ["squat", "bench", "deadlift"].map((f) => comp.find((r) => S.exercises[r.id].family === f));
+    const total = fams.every(Boolean) ? fams.reduce((a, r) => a + r.end, 0) : null;
+    const totalD = total != null && fams.every((r) => r.d != null) ? fams.reduce((a, r) => a + r.d, 0) : null;
+    return { perWeek, total, totalD };
+  }
+  const sgnKg = (v) => `${v >= 0 ? "+" : "−"}${F(Math.abs(v), 1)}`;
   function libStatsView() {
     const st = libStats(S.blocks);
     if (!st.days) return `<div class="card empty"><img class="empty-stork" src="${STORK}" alt=""><div class="big">Jeszcze bez statystyk</div><p class="muted">Pojawią się po pierwszym zapisanym treningu.</p></div>`;
     const weeks = st.first ? Math.max(1, Math.round(daysDiff(st.first, today()) / 7)) : 1;
-    const top = [...st.ex.entries()].sort((a, b) => b[1].days.size - a[1].days.size || b[1].sets - a[1].sets).slice(0, 6);
-    const maxD = top.length ? top[0][1].days.size : 1;
+    const top = [...st.ex.entries()].sort((a, b) => b[1].sets - a[1].sets || b[1].days.size - a[1].days.size).slice(0, 6);
+    const maxD = top.length ? Math.max(1, top[0][1].sets) : 1;
     const months = []; let m = today().slice(0, 7);
     for (let i = 0; i < 6; i++) { months.unshift(m); const [y, mo] = m.split("-").map(Number); m = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`; }
     const MON = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
@@ -786,8 +808,9 @@
         <div class="lib-kpis lib-kpis-3"><div><b class="num">${st.days}</b><span>${plural(st.days, "trening", "treningi", "treningów")}</span></div><div><b class="num">${F(st.days / weeks, 1)}</b><span>na tydzień</span></div><div><b class="num">${st.sets}</b><span>serii</span></div>
         <div><b class="num">${fmtVol(st.vol)}</b><span>objętość</span></div><div><b class="num">${st.ms ? fmtMin(st.ms) : "–"}</b><span>czas${st.tN && st.tN < st.days ? ` (${st.tN} zmierz.)` : ""}</span></div><div><b class="num">${st.tN ? fmtMin(st.ms / st.tN) : "–"}</b><span>średnio na trening</span></div></div></div>
       <div class="card"><div class="label">Treningi w miesiącach</div><div class="mo-bars" role="img" aria-label="Liczba treningów w ostatnich 6 miesiącach">${months.map((x) => { const n = st.months.get(x) || 0; return `<div class="mo-col"><span class="num">${n || ""}</span><i style="height:${Math.round((n / maxM) * 100)}%"></i><small>${MON[Number(x.slice(5)) - 1]}</small></div>`; }).join("")}</div></div>
-      <div class="card"><div class="label">Najczęściej robione ćwiczenia</div>${top.map(([id, x]) => `<div class="mus-row"><span>${esc(libName(id))}</span><span class="mus-bar"><b style="width:${Math.round((x.days.size / maxD) * 100)}%"></b></span><span class="num">${x.days.size} × · ${x.sets} serii</span></div>`).join("")}</div>
-      ${perPlan.length > 1 ? `<div class="card"><div class="label">Według treningów</div><div class="table-wrap"><table><thead><tr><th>Trening</th><th>Treningi</th><th>Serie</th><th>Objętość</th></tr></thead><tbody>${perPlan.map(({ p, s }) => `<tr><td>${esc(p.name)}</td><td>${s.days}</td><td>${s.sets}</td><td>${fmtVol(s.vol)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+      <div class="card"><div class="label">Najczęściej robione ćwiczenia</div>${top.map(([id, x]) => `<div class="mus-row"><span>${esc(libName(id))}</span><span class="mus-bar"><b style="width:${Math.round((x.sets / maxD) * 100)}%"></b></span><span class="num">${x.sets} ${plural(x.sets, "seria", "serie", "serii")}</span></div>`).join("")}</div>
+      ${perPlan.length > 1 ? `<div class="card"><div class="label">Według treningów</div><div class="table-wrap"><table><thead><tr><th>Trening</th><th>Treningi</th><th>Objętość</th><th>e1RM / tydz.</th><th>Total</th></tr></thead><tbody>${perPlan.map(({ p, s }) => { const g = planProg(s) || {}; return `<tr><td>${esc(p.name)}</td><td>${s.days}</td><td>${fmtVol(s.vol)}</td><td>${g.perWeek != null ? `${sgnKg(g.perWeek)} kg` : "–"}</td><td>${g.total != null ? `${F(g.total, 1)}${g.totalD != null ? ` (${sgnKg(g.totalD)})` : ""}` : "–"}</td></tr>`; }).join("")}</tbody></table></div>
+        <p class="small muted" style="margin:8px 0 0">e1RM / tydz. to zmiana e1RM bojów (gdy plan ich nie ma, wszystkich ćwiczeń) od pierwszego do ostatniego treningu na planie, podzielona przez liczbę tygodni. Total to suma e1RM przysiadu, wyciskania i martwego ciągu na koniec planu, a w nawiasie zmiana od jego początku.</p></div>` : ""}
       ${st.omit || st.notes.length ? `<div class="card"><div class="label">Pominięte</div><p class="small" style="margin:0">Pominięte dni: <b>${st.omit}</b></p>${st.notes.slice(0, 5).map((n) => `<div class="sess"><div><b>${esc(n.t)}</b><div class="small muted">${esc(n.what)}${n.at ? " · " + esc(fmtDate(n.at, false)) : ""}</div></div></div>`).join("")}</div>` : ""}`;
   }
   // podgląd gotowego planu: pierwszy tydzień zbudowany tak jak przy tworzeniu (bez ciężarów startowych)
@@ -3890,6 +3913,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     plans() { sheetPlans(); },
     lib(el) { ui.libTab = el.dataset.v || "mine"; if (ui.tab !== "library") { ui.tab = "library"; window.scrollTo(0, 0); } closeSheet(true); render(); },
     libLevel(el) { ui.libLevel = el.dataset.v; render(); },
+    libFold(el) { const id = el.dataset.p; if (libFolded.has(id)) libFolded.delete(id); else libFolded.add(id); try { localStorage.setItem("trening-libfold", JSON.stringify([...libFolded])); } catch { } render(true); },
     libProg(el) { sheetProg(el.dataset.v); },
     libBlockSum(el) { sheetBlockSummary(S.blocks.find((b) => b.id === el.dataset.id)); },
     libOpen(el) { ui.planId = el.dataset.p; selectPlanBlock(el.dataset.id || undefined); ui.tab = "train"; render(); window.scrollTo(0, 0); },

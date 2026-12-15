@@ -515,6 +515,13 @@ details p, details li { font-size: 0.875rem; color: var(--ink-2); }
 .home-stats b { font-size: 1.375rem; font-weight: 800; }
 .home-stats span { font-size: 0.8125rem; color: var(--muted); }
 .links-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lib-link { width: 100%; display: flex; align-items: center; gap: 0.75rem; text-align: left; color: var(--ink); font: inherit; min-height: 4rem; }
+.lib-link-ic { width: 2.5rem; height: 2.5rem; border-radius: var(--r-sm); background: var(--surface-2); color: var(--accent); display: grid; place-items: center; flex: none; }
+.lib-link-ic svg { width: 1.375rem; height: 1.375rem; }
+:root[data-skin="brand"] .lib-link-ic { color: #E63946; }
+.lib-link-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.lib-link-t b { font-size: 1rem; font-weight: 700; }
+.lib-link-t span { font-size: 0.8125rem; color: var(--muted); }
 .back-link { justify-self: start; border: none; background: none; color: var(--accent); font: inherit; font-weight: 600; padding: 0.5rem 0; min-height: 2.75rem; cursor: pointer; }
 
 /* ---------- Tryb treningu ---------- */
@@ -754,7 +761,11 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .lib-plan, .lib-prog { display: grid; gap: 0.75rem; }
 .lib-plan.cur { border-color: color-mix(in srgb, var(--brand-red, var(--accent)) 45%, var(--line)); }
 .lib-plan-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.625rem; }
-.lib-plan-t { font-size: 1.125rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.lib-plan-tog { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 0.5rem; border: 0; background: none; padding: 0; text-align: left; color: var(--ink); font: inherit; }
+.lib-plan-tog .chev { display: inline-block; transform: rotate(90deg); margin-top: 0.125rem; }
+.lib-plan-tog[aria-expanded="false"] .chev { transform: none; }
+.lib-plan-tt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.lib-plan-t { display: block; font-size: 1.125rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
 .lib-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); gap: 0.5rem; }
 .lib-kpis-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0.75rem; }
 .lib-kpis > div { display: grid; }
