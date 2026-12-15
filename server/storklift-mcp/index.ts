@@ -233,7 +233,9 @@ function helpers(S: any) {
     }
     return best;
   };
-  const dayHeader = (x: any) => `${planName(x.b.planId)} · ${x.b.name}${x.b.closed ? " (blok zakończony)" : ""} · tydzień ${x.wi + 1} · ${x.d.name}${x.d.omit ? ` · DZIEŃ POMINIĘTY${x.d.omit.note ? " (" + x.d.omit.note + ")" : ""}` : ""}`;
+  const dayMs = (d: any) => (d && d.wk && Number(d.wk.ms) > 0 ? Number(d.wk.ms) : 0);
+  const fmtMin = (ms: number) => { const m = Math.max(1, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}` : `${m} min`; };
+  const dayHeader = (x: any) => `${planName(x.b.planId)} · ${x.b.name}${x.b.closed ? " (blok zakończony)" : ""} · tydzień ${x.wi + 1} · ${x.d.name}${dayMs(x.d) ? ` · czas treningu ${fmtMin(dayMs(x.d))}` : ""}${x.d.omit ? ` · DZIEŃ POMINIĘTY${x.d.omit.note ? " (" + x.d.omit.note + ")" : ""}` : ""}`;
   const dayTable = (x: any, withSug: boolean) => {
     const o = [`| Ćwiczenie | Plan | ${withSug ? "Sugestia aplikacji | " : ""}Wykonanie | Notatka |`, `|---|---|${withSug ? "---|" : ""}---|---|`];
     for (const e of x.d.entries) {
@@ -244,7 +246,7 @@ function helpers(S: any) {
     }
     return o.join("\n");
   };
-  return { exName, planName, intensity, planText, setsText, logText, days, bestSingle, dayHeader, dayTable };
+  return { exName, planName, intensity, planText, setsText, logText, days, bestSingle, dayHeader, dayTable, dayMs, fmtMin };
 }
 
 function e1rmLine(S: any, h: any, x: any) {
@@ -280,6 +282,8 @@ function toolSummary(S: any, updated: string) {
     for (const x of recent) o.push(`- ${fd(x.date)} · ${h.dayHeader(x)} · ${x.d.entries.filter((e: any) => e.log).length}/${x.d.entries.length} ćwiczeń z wynikiem${x.d.entries.some((e: any) => !e.log && e.omit) ? `, pominięte: ${x.d.entries.filter((e: any) => !e.log && e.omit).length}` : ""}`);
     o.push(``);
   }
+  const timed = ds.filter((x: any) => h.dayMs(x.d)).slice(-10);
+  if (timed.length) o.push(`Średni czas treningu (${timed.length} ostatnich zmierzonych): ${h.fmtMin(timed.reduce((a: number, x: any) => a + h.dayMs(x.d), 0) / timed.length)}.`, ``);
   const counts = new Map<string, number>();
   for (const x of ds) for (const e of x.d.entries) if (e.log) counts.set(e.exId, (counts.get(e.exId) || 0) + 1);
   if (counts.size) o.push(`## Ćwiczenia z wynikami (liczba zapisów)`, ``, [...counts].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${h.exName(id)} (${n})`).join(", "), ``);
@@ -322,7 +326,7 @@ function toolPlan(S: any, args: any) {
   const w = b.weeks[wi];
   const o = [`# ${h.planName(b.planId)} · ${b.name} · tydzień ${wi + 1} z ${b.weeks.length}${b.closed ? ` (blok zakończony ${fd(b.closed.at)}${b.closed.note ? ": " + b.closed.note : ""})` : ""}`, ``,
     `Sugestia = ciężar wyliczony przez aplikację (z e1RM dla serii na RPE, z TM dla %), zaokrąglony w dół.`, ``];
-  w.days.forEach((d: any, di: number) => o.push(`## ${d.name} · ${fd(d.date)}${d.omit ? ` · pominięty${d.omit.note ? " (" + d.omit.note + ")" : ""}` : d.entries.length && d.entries.every((e: any) => e.log || e.omit) ? " · zrobiony" : ""}`, ``, h.dayTable({ b, w, wi, d, di }, true), ``));
+  w.days.forEach((d: any, di: number) => o.push(`## ${d.name} · ${fd(d.date)}${h.dayMs(d) ? ` · czas ${h.fmtMin(h.dayMs(d))}` : ""}${d.omit ? ` · pominięty${d.omit.note ? " (" + d.omit.note + ")" : ""}` : d.entries.length && d.entries.every((e: any) => e.log || e.omit) ? " · zrobiony" : ""}`, ``, h.dayTable({ b, w, wi, d, di }, true), ``));
   o.push(`Inne bloki: ${S.blocks.filter((x: any) => x !== b).map((x: any) => `${x.name} (${h.planName(x.planId)}, ${x.weeks.length} tyg.)`).join(", ") || "—"}.`);
   return o.join("\n");
 }

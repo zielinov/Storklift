@@ -821,9 +821,17 @@
       if (any) streak++; else if (i === 0) continue; else break;
     }
     const month = today().slice(0, 7), inMonth = [...dates].filter((d) => d.startsWith(month)).length;
+    // czas treningów: średnia z 10 ostatnich zmierzonych, suma w tym miesiącu
+    const timed = [];
+    for (const b of S.blocks) for (const w of b.weeks) for (const d of w.days) { const ms = dayMs(d); if (!ms) continue;
+      const dt = d.entries.map((e) => e.log && e.log.at).filter(Boolean).sort().pop() || d.date || ""; timed.push({ dt, ms }); }
+    timed.sort((a, b) => a.dt.localeCompare(b.dt));
+    const last10 = timed.slice(-10), avg = last10.length ? last10.reduce((a, x) => a + x.ms, 0) / last10.length : 0;
+    const monthMs = timed.filter((x) => x.dt.startsWith(month)).reduce((a, x) => a + x.ms, 0);
+    const timeLine = avg ? `<p class="small muted" style="margin:0">Średni czas treningu: <b>${fmtMin(avg)}</b>${last10.length > 1 ? ` (${last10.length} ostatnich)` : ""}${monthMs ? ` · w tym miesiącu łącznie ${fmtMin(monthMs)}` : ""}</p>` : "";
     return `<div class="card reg"><div class="label">Regularność · 12 tygodni</div>
       <div class="reg-grid" role="img" aria-label="Kalendarz treningów z 12 tygodni">${cols.map((c) => `<span class="reg-col">${c.map((x) => `<i class="${x.on ? "on" : ""}${x.future ? " fut" : ""}" title="${esc(fmtDate(x.d))}"></i>`).join("")}</span>`).join("")}</div>
-      <div class="home-stats"><div><b>${streak}</b><span>${plural(streak, "tydzień", "tygodnie", "tygodni")} z rzędu</span></div><div><b>${inMonth}</b><span>${plural(inMonth, "trening", "treningi", "treningów")} w tym miesiącu</span></div><div><b>${dates.size}</b><span>wszystkich</span></div></div></div>`;
+      <div class="home-stats"><div><b>${streak}</b><span>${plural(streak, "tydzień", "tygodnie", "tygodni")} z rzędu</span></div><div><b>${inMonth}</b><span>${plural(inMonth, "trening", "treningi", "treningów")} w tym miesiącu</span></div><div><b>${dates.size}</b><span>wszystkich</span></div></div>${timeLine}</div>`;
   }
   // cel liczbowy: bój + kg (+ data); postęp z bieżącego e1RM, prognoza z trendu ostatnich 12 tygodni
   function goalInfo() {
@@ -918,7 +926,7 @@
       const wp = setsPlan ? Math.round((sets / setsPlan) * 100) : 0;
       week = `<div class="card home-week"><div class="label">Ten tydzień · ${esc(b.name)}, tydzień ${b.weeks.indexOf(w) + 1}</div>
         <div class="home-bar" role="progressbar" aria-label="Zrobione serie w tym tygodniu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${wp}"><i style="width:${wp}%"></i></div>
-        <div class="home-stats"><div><b>${daysDone}/${w.days.length}</b><span>treningi</span></div><div><b>${sets}</b><span>z ${setsPlan} serii</span></div>
+        <div class="home-stats"><div><b>${daysDone}/${w.days.length}</b><span>treningi${(() => { const t = w.days.reduce((a, d) => a + dayMs(d), 0); return t ? " · " + fmtMin(t) : ""; })()}</span></div><div><b>${sets}</b><span>z ${setsPlan} serii</span></div>
           <button class="home-e1rm ${chCls}" data-act="tab" data-v="progress" aria-label="Zmiana e1RM w tym tygodniu: ${chTxt} kg. Otwórz Postęp"><b>${chTxt}</b><span>kg e1RM${ch ? ` · ${esc(ch.label)}` : ""}</span></button></div></div>`;
     }
     const nest = `<div class="card home-nest"><div class="label">Gniazdo · wkrótce</div>
@@ -946,6 +954,9 @@
     wkSave(); closeSheet(true); render(); window.scrollTo(0, 0);
     lnAsk();
   }
+  // czas treningu zapisany przy dniu (d.wk = {t0, t1, ms}; zapisuje się przy „Zakończ”, można poprawić w menu dnia)
+  const dayMs = (d) => (d && d.wk && Number(d.wk.ms) > 0 ? Number(d.wk.ms) : 0);
+  const fmtMin = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}` : `${m} min`; };
   const fmtDur = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
   // serie dnia: zrobione (z wyniku) / zaplanowane
   function daySets(d) {
@@ -1174,8 +1185,18 @@
   }
   function wkFinishNow() {
     const c = wkCtx();
-    if (c) wkFlushWip(c);
+    if (c) {
+      wkFlushWip(c);
+      // czas treningu zostaje przy dniu (tylko gdy jest jakiś wynik); dokończenie dnia później dolicza czas
+      const now = Date.now(), ms = now - WK.t0;
+      if (ms >= 60000 && c.d.entries.some((e) => e.log)) {
+        const p = dayMs(c.d) ? c.d.wk : null;
+        c.d.wk = { t0: p && p.t0 ? p.t0 : WK.t0, t1: now, ms: (p ? Number(p.ms) : 0) + ms };
+        Store.touchBlock(c.b.id);
+      }
+    }
     ui.summary = c ? wkSummary(c) : null;
+    if (ui.summary && c && dayMs(c.d)) ui.summary.ms = dayMs(c.d);
     WK = null; restArm(); wkSave(); closeSheet(true);
     ui.tab = ui.summary ? "summary" : "home"; render(); window.scrollTo(0, 0);
   }
@@ -1328,7 +1349,7 @@
     const isNext = !WK && nx && nx.b.id === b.id && nx.wi === wi && nx.di === di;
     return `<section class="day day-c ${dayClass(di)}${isNext ? " next" : ""}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
       <div class="day-row"><button class="day-tog" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="false">
-        <span class="day-st${stCls || (isNext ? " nx" : "")}" aria-hidden="true">${stCls === " sk" ? DASH_ICON : CHECK_ICON}</span><span class="day-row-t"><b>${esc(d.name)}</b><span class="${stCls === " ok" ? "ok" : ""}">${esc(st)}${when ? " · " + esc(when) : ""}</span></span><span class="chev" aria-hidden="true">›</span></button>
+        <span class="day-st${stCls || (isNext ? " nx" : "")}" aria-hidden="true">${stCls === " sk" ? DASH_ICON : CHECK_ICON}</span><span class="day-row-t"><b>${esc(d.name)}</b><span class="${stCls === " ok" ? "ok" : ""}">${esc(st)}${dayMs(d) ? " · " + esc(fmtMin(dayMs(d))) : ""}${when ? " · " + esc(when) : ""}</span></span><span class="chev" aria-hidden="true">›</span></button>
         ${isNext ? `<button class="btn primary day-go" data-act="wkGo" ${refAttr(b, wi, di)}>Zacznij</button>` : ""}</div>
     </section>`;
   }
@@ -1348,7 +1369,7 @@
     }).join("");
     return `<section class="day ${dayClass(di)}" id="day-${esc(d.id)}" aria-label="${esc(d.name)}">
       <div class="day-head">${d.omit ? `<span class="day-st sk" aria-label="pominięty">${DASH_ICON}</span>` : total && done === total ? `<span class="day-st ok" aria-label="zrobiony">${CHECK_ICON}</span>` : ""}${collapsible ? `<button class="day-title day-tog-open" data-act="dayToggle" data-d="${esc(d.id)}" aria-expanded="true"><span class="chev open" aria-hidden="true">›</span>${esc(d.name)}</button>` : `<span class="day-title">${esc(d.name)}</span>`}<span class="day-date">${esc(fmtDate(d.date))}</span>
-        <span class="day-count">${done}/${total}</span>
+        <span class="day-count"${dayMs(d) && total && done === total ? ` title="czas treningu">${esc(fmtMin(dayMs(d)))}` : `>${done}/${total}`}</span>
         <button class="icon-btn" data-act="dayMenu" ${refAttr(b, wi, di)} aria-label="Opcje dnia">⋯</button></div>
       ${d.omit ? `<div class="omit-note"><span><b>Dzień pominięty</b>${d.omit.note ? ` · ${esc(d.omit.note)}` : ""}</span><button class="mini-btn" data-act="dayUnomit" ${refAttr(b, wi, di)}>Cofnij</button></div>` : ""}
       ${body || `<div class="exg"><p class="muted small">Brak ćwiczeń w tym dniu.</p></div>`}
@@ -2613,10 +2634,11 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
   }
   // podsumowanie bloku (przy zakończeniu i na żądanie): treningi zrobione / pominięte / niezrobione, serie, objętość, e1RM bojów
   function blockStats(b) {
-    let dDone = 0, dOmit = 0, dLeft = 0, eLog = 0, eOmit = 0, eLeft = 0, sets = 0, vol = 0;
+    let dDone = 0, dOmit = 0, dLeft = 0, eLog = 0, eOmit = 0, eLeft = 0, sets = 0, vol = 0, tMs = 0, tN = 0;
     const dates = [];
     for (const w of b.weeks) for (const d of w.days) {
       const logged = d.entries.filter((e) => e.log);
+      if (dayMs(d)) { tMs += dayMs(d); tN++; }
       if (d.omit) dOmit++; else if (d.entries.length && d.entries.every(eDone)) { if (logged.length) dDone++; else dOmit++; } else if (logged.length) dDone++; else dLeft++;
       for (const e of d.entries) {
         if (e.log) {
@@ -2638,7 +2660,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       const after = E.analyze(S, id, { before: last ? E.addDays(last, 1) : undefined }).current;
       lifts.push({ name: x.name, before: before ? before.value : null, after: after ? after.value : null });
     }
-    return { dDone, dOmit, dLeft, eLog, eOmit, eLeft, sets, vol, first, last, lifts };
+    return { dDone, dOmit, dLeft, eLog, eOmit, eLeft, sets, vol, first, last, lifts, tMs, tN };
   }
   function sheetBlockSummary(b) {
     b = b || block(); if (!b) return;
@@ -2650,6 +2672,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       ${b.closed && b.closed.note ? `<p class="small" style="margin:0">„${esc(b.closed.note)}”</p>` : ""}
       <div class="wk-kpis"><div class="card"><b class="num">${st.dDone}</b><span>treningi zrobione</span></div><div class="card"><b class="num">${st.dOmit}</b><span>pominięte</span></div><div class="card"><b class="num">${st.dLeft}</b><span>niezrobione</span></div></div>
       <div class="wk-kpis"><div class="card"><b class="num">${st.eLog}</b><span>ćwiczeń z wynikiem</span></div><div class="card"><b class="num">${st.sets}</b><span>serii</span></div><div class="card"><b class="num">${vol}</b><span>objętość</span></div></div>
+      ${st.tN ? `<p class="small" style="margin:0">Czas treningów: <b>${fmtMin(st.tMs)}</b> łącznie, średnio ${fmtMin(st.tMs / st.tN)}${st.tN < st.dDone ? ` (zmierzone ${st.tN} z ${st.dDone})` : ""}</p>` : ""}
       ${lifts ? `<div class="card"><div class="label">Boje startowe w bloku</div>${lifts}</div>` : ""}
       ${!b.closed ? `<p class="small muted" style="margin:0">Blok zamkniesz w Ustawieniach bloku → „Zakończ blok”.</p>` : ""}`);
   }
@@ -2741,6 +2764,7 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
     openSheet(`<div><h3>${esc(c.d.name)}</h3><div class="sub">${esc(c.b.name)} · T${c.wi + 1}</div></div>
       <div class="row2"><label class="field"><span>Nazwa</span><input class="input" id="dm-name" value="${esc(c.d.name)}"></label>
       <label class="field"><span>Data</span><input class="input" id="dm-date" type="date" value="${esc(c.d.date || "")}"></label></div>
+      <label class="field"><span>Czas treningu (min) <span class="muted small">zapisuje się sam po „Zakończ”; możesz poprawić</span></span><input class="input" id="dm-time" inputmode="numeric" value="${dayMs(c.d) ? Math.round(dayMs(c.d) / 60000) : ""}" placeholder="np. 75"></label>
       <label class="check"><input type="checkbox" id="dm-all" checked> Zmień nazwę tego dnia we wszystkich tygodniach bloku</label>
       <div class="btn-row"><button class="btn primary" data-act="saveDay" ${refAttr(c.b, c.wi, c.di)}>Zapisz</button><button class="btn" data-act="shareDay" ${refAttr(c.b, c.wi, c.di)}>Udostępnij dzień</button></div>
       ${c.d.omit ? `<div class="card" style="display:grid;gap:8px"><div class="label">Dzień pominięty${c.d.omit.at ? " · " + esc(fmtDate(c.d.omit.at)) : ""}</div>${c.d.omit.note ? `<p class="small" style="margin:0">„${esc(c.d.omit.note)}”</p>` : ""}<div class="btn-row"><button class="btn" data-act="dayUnomit" ${refAttr(c.b, c.wi, c.di)}>Cofnij pominięcie</button></div></div>`
@@ -3238,12 +3262,12 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
         const any = w.days.some((d) => d.entries.some((e) => e.log));
         o.push(`### ${b.name} · Tydzień ${wi + 1}${any ? "" : " (jeszcze nie zrobiony)"}`, ``);
         w.days.forEach((d, di) => {
-          o.push(`**${d.name}** · ${fd(d.date)} (data z planu)`, ``, `| Ćwiczenie | Plan | Sugestia | Wykonanie | Notatka |`, `|---|---|---|---|---|`);
+          o.push(`**${d.name}** · ${fd(d.date)} (data z planu)${dayMs(d) ? ` · czas treningu ${fmtMin(dayMs(d))}` : ""}${d.omit ? ` · DZIEŃ POMINIĘTY${d.omit.note ? " (" + d.omit.note + ")" : ""}` : ""}`, ``, `| Ćwiczenie | Plan | Sugestia | Wykonanie | Notatka |`, `|---|---|---|---|---|`);
           for (const e of d.entries) {
             let sg = null;
             if (!(e.log && e.sug == null)) { try { const x = E.suggest(S, { b, wi, d, di, e }); sg = x && x.kg > 0 ? F(x.kg, 2) + " kg" : null; } catch { sg = null; } }
             const L = e.log;
-            const done = L ? `${L.kgText || (L.kg != null && L.kg > 0 ? F(L.kg, 2) + " kg" : "BW")} × ${L.reps != null ? L.reps : (e.reps || "?")}${L.rpe != null ? " @ " + F(L.rpe) : " (bez RPE)"}${e.skip ? " · poza e1RM" : ""}` : "—";
+            const done = L ? `${L.kgText || (L.kg != null && L.kg > 0 ? F(L.kg, 2) + " kg" : "BW")} × ${L.reps != null ? L.reps : (e.reps || "?")}${L.rpe != null ? " @ " + F(L.rpe) : " (bez RPE)"}${e.skip ? " · poza e1RM" : ""}` : e.omit ? `pominięte${e.omit.note ? " (" + e.omit.note + ")" : ""}` : "—";
             const note = [e.note ? "plan: " + e.note : "", setsText(L) ? "serie: " + setsText(L) : "", L && L.note ? L.note : ""].filter(Boolean).join(" / ");
             o.push(`| ${cell(exName(e.exId))} | ${cell(`${e.sets || "?"} × ${e.reps || "?"} ${rx(e)}`)} | ${sg || "—"} | ${cell(done)} | ${cell(note)} |`);
           }
@@ -3775,6 +3799,12 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       const name = $("#dm-name").value.trim() || c.d.name;
       if ($("#dm-all").checked) c.b.weeks.forEach((w) => { if (w.days[c.di] && w.days[c.di].name === c.d.name) w.days[c.di].name = name; });
       c.d.name = name; c.d.date = $("#dm-date").value || c.d.date;
+      const tv = $("#dm-time") ? $("#dm-time").value.trim() : null;
+      if (tv !== null) {
+        const n = parseNum(tv);
+        if (!tv) delete c.d.wk;
+        else if (n > 0 && n < 1440 && Math.round(n) !== Math.round(dayMs(c.d) / 60000)) c.d.wk = { ...(c.d.wk || {}), ms: Math.round(n) * 60000, manual: true };
+      }
       Store.touchBlock(c.b.id); closeSheet();
     },
     deleteDay(el) { const c = ctxOf(refFrom(el)); if (!c.w) return; c.w.days.splice(c.di, 1); Store.touchBlock(c.b.id); closeSheet(); toast("Usunięto dzień."); },
