@@ -1,6 +1,6 @@
 // Poprawki projektu Androida po „npx cap add android” (projekt powstaje na nowo przy każdej budowie na GitHubie):
-// uprawnienia, numer wersji, podpis aplikacji i mała ikona powiadomień.
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+// uprawnienia, numer wersji, podpis aplikacji, mała ikona powiadomień i natywna kamera (StorkCam).
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +15,8 @@ for (const p of perms) {
   if (!manifest.includes(`"${p}"`)) manifest = manifest.replace("<application", `<uses-permission android:name="${p}" />\n    <application`);
 }
 if (!manifest.includes("android.hardware.camera")) manifest = manifest.replace("<application", `<uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application`);
+// ekran kamery (nagrywanie natywne, nie zatrzymuje muzyki)
+if (!manifest.includes("StorkCamActivity")) manifest = manifest.replace("</application>", `    <activity android:name=".StorkCamActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/AppTheme.NoActionBar" />\n    </application>`);
 writeFileSync(manifestPath, manifest);
 
 // 2. Wersja: kod = numer budowy na GitHubie, nazwa = wersja aplikacji z index.html (APP_VERSION)
@@ -38,7 +40,33 @@ if (process.env.KS_FILE) {
     }`);
   gradle = gradle.replace(/buildTypes\s*\{\s*release\s*\{/, "buildTypes {\n        release {\n            signingConfig signingConfigs.release");
 }
+// CameraX do natywnego nagrywania (wtyczka StorkCam)
+if (!gradle.includes("androidx.camera:camera-video")) {
+  gradle = gradle.replace(/dependencies\s*\{/, `dependencies {
+    implementation "androidx.camera:camera-camera2:1.4.1"
+    implementation "androidx.camera:camera-lifecycle:1.4.1"
+    implementation "androidx.camera:camera-video:1.4.1"
+    implementation "androidx.camera:camera-view:1.4.1"`);
+}
 writeFileSync(gradlePath, gradle);
+
+// Natywna kamera: pliki Java z native/java i rejestracja wtyczki w MainActivity
+const javaDir = join(app, "src", "main", "java", "app", "storklift");
+mkdirSync(javaDir, { recursive: true });
+for (const f of ["StorkCamPlugin.java", "StorkCamActivity.java"]) copyFileSync(join(here, "java", f), join(javaDir, f));
+writeFileSync(join(javaDir, "MainActivity.java"), `package app.storklift;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(StorkCamPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+`);
 
 // 4. Mała ikona powiadomień (biała, na pasku stanu): stoper
 const drawable = join(app, "src", "main", "res", "drawable");

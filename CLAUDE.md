@@ -47,7 +47,7 @@ Zapis wyniku i trening
 - Tryb treningu: jeden dzień, pasek „● Trening w toku”, dolny pasek Plan dnia / Minutnik / Kamera / czerwone „Zakończ”. Zakończenie przy niezapisanych ćwiczeniach pyta. Trwający trening wznawia się po ponownym otwarciu. Gest zmiany tygodnia w treningu wyłączony; dzień zawsze rozwinięty.
 - Czas treningu zapisywany przy „Zakończ” (day.wk), tylko gdy dzień ma wynik i trwał ≥ 1 min; poprawka ręczna w menu dnia.
 - Minutnik przerw: rusza sam po zapisaniu wyniku (chyba że wyłączone), domyślnie 3:00 boje główne, 1:30 pozostałe; koniec liczony z godziny.
-- Kamera: dźwięk zawsze, mikrofon bez echoCancellation/noiseSuppression/autoGainControl (żeby nie zatrzymywać muzyki).
+- Kamera nie może zatrzymywać muzyki z innych aplikacji (jak Snapchat). Dźwięk zawsze. Aplikacja na Androida nagrywa natywnie: wtyczka StorkCam (`native/java`, CameraX, pełnoekranowy ekran kamery, bez audio focus i bez trybu rozmowy); podgląd w aplikacji sam obraz. Przeglądarka: podgląd bez mikrofonu, mikrofon (bez echoCancellation/noiseSuppression/autoGainControl) tylko na czas nagrywania.
 
 Wygląd
 - Styl „Storklift” (domyślny) i „Pomost” (zawsze ciemny); Storklift jasny/ciemny/jak telefon.

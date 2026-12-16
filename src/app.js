@@ -1193,24 +1193,28 @@
   const vidBlob = (id) => VDB.tx(["blob"], "readonly", (t) => t.objectStore("blob").get(id));
   const vidLabel = (v) => `${esc(exName(v.exId))} · seria ${v.setNo}${v.kg != null ? ` · ${F(v.kg, 2)} kg` : ""}${v.reps != null ? ` × ${v.reps}` : ""} · ${fmtDur(v.dur || 0)}`;
 
-  const cam = { stream: null, rec: null, chunks: [], t0: 0, facing: "environment", err: "", ei: null, starting: false };
+  const cam = { stream: null, mic: null, rec: null, chunks: [], t0: 0, facing: "environment", err: "", ei: null, starting: false, nat: false };
   // dźwięk zawsze (decyzja Pawła 01.12.2026), ale bez obróbki „jak w rozmowie” (wycinanie echa, szumów, wyrównywanie głośności):
   // to ona przełącza telefon w tryb rozmowy i zatrzymuje muzykę. Bez zgody na mikrofon: nagranie bez dźwięku.
+  // Podgląd zawsze bez mikrofonu (sam obraz nie zatrzymuje muzyki). Aplikacja na Androida nagrywa natywnie (wtyczka StorkCam,
+  // jak aparat w Snapchacie: nie zabiera muzyce dźwięku); przeglądarka włącza mikrofon dopiero na czas nagrywania.
   const MIC = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  const camNative = () => NATIVE && !!(window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable("StorkCam")) && window.Capacitor.Plugins.StorkCam;
+  function camMicOff() { if (cam.mic) { cam.mic.getTracks().forEach((t) => t.stop()); cam.mic = null; } }
   function camStop() {
     if (cam.rec && cam.rec.state !== "inactive") { try { cam.rec.stop(); } catch { } }
     if (cam.stream) { cam.stream.getTracks().forEach((t) => t.stop()); cam.stream = null; }
+    camMicOff();
   }
   async function camAttach() {
     const v = document.getElementById("cam-v"); if (!v) return;
     if (cam.stream) { if (v.srcObject !== cam.stream) v.srcObject = cam.stream; return; }
-    if (cam.starting || cam.err) return;
+    if (cam.starting || cam.err || cam.nat) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cam.err = "Ten widok nie ma dostępu do kamery. Kamera działa w aplikacji na telefonie i na stronie Storklift."; render(true); return; }
     cam.starting = true;
     try {
       const video = { facingMode: cam.facing, width: { ideal: 1280 }, height: { ideal: 720 } };
-      try { cam.stream = await navigator.mediaDevices.getUserMedia({ video, audio: MIC }); cam.mute = false; }
-      catch (err) { if (err && err.name === "NotAllowedError" || err && err.name === "NotFoundError") { cam.stream = await navigator.mediaDevices.getUserMedia({ video, audio: false }); cam.mute = true; } else throw err; }
+      cam.stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
       if (!WK || WK.view !== "cam") { camStop(); return; }
       const el = document.getElementById("cam-v"); if (el) el.srcObject = cam.stream;
     } catch (err) {
@@ -1233,7 +1237,7 @@
     const list = mine.length ? `<div class="card cam-list"><div class="label">Nagrania z tego treningu</div>${mine.map((v) => `<button class="list-row" data-act="vidPlay" data-v="${esc(v.id)}"><span class="t">${vidLabel(v)}</span><span class="s">▶</span></button>`).join("")}</div>` : "";
     return `<div class="card cam">
         <div class="cam-view">${cam.err ? `<div class="cam-err">${esc(cam.err)}</div>` : `<video id="cam-v" autoplay muted playsinline></video>`}
-          ${recOn ? `<div class="cam-rec">● <span class="num" id="cam-time">${fmtDur(Date.now() - cam.t0)}</span></div>` : ""}</div>
+          ${recOn || cam.nat ? `<div class="cam-rec">● ${cam.nat ? "kamera nagrywa" : `<span class="num" id="cam-time">${fmtDur(Date.now() - cam.t0)}</span>`}</div>` : ""}</div>
         <label class="field"><span>Nagrywasz</span><select class="input" id="cam-ex" data-change="camEx" ${recOn ? "disabled" : ""}>${opts}</select></label>
         <div class="cam-ctl">
           <button class="btn" data-act="camFlip" ${recOn || cam.err ? "disabled" : ""} aria-label="Zmień kamerę">⟲ Kamera</button>
@@ -1251,19 +1255,27 @@
     const reps = e.log ? e.log.reps : wipN ? e.wip.sets[wipN - 1].reps : null;
     return { setNo, kg: kg != null ? kg : null, reps: reps != null ? reps : null };
   }
-  function camStartRec() {
-    const c = wkCtx(); if (!c || !cam.stream) return;
+  async function camStartRec() {
+    const c = wkCtx(); if (!c || !cam.stream || cam.starting) return;
     const cur = camEntry(c); if (!cur) { toast("Wybierz ćwiczenie."); return; }
+    if (camNative()) return camNativeRec(c, cur);
+    // mikrofon dopiero teraz, żeby samo otwarcie kamery nie ruszało muzyki
+    cam.starting = true;
+    try { cam.mic = await navigator.mediaDevices.getUserMedia({ audio: MIC, video: false }); cam.mute = false; }
+    catch { cam.mic = null; cam.mute = true; }
+    finally { cam.starting = false; }
+    if (!cam.stream || !WK || WK.view !== "cam") { camMicOff(); return; }
+    const recStream = new MediaStream([...cam.stream.getVideoTracks(), ...(cam.mic ? cam.mic.getAudioTracks() : [])]);
     const types = ["video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
     const mime = (window.MediaRecorder && types.find((t) => MediaRecorder.isTypeSupported(t))) || "";
     let rec;
-    try { rec = new MediaRecorder(cam.stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 2500000 }); } catch { toast("Ten telefon nie potrafi nagrywać w aplikacji."); return; }
+    try { rec = new MediaRecorder(recStream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 2500000 }); } catch { camMicOff(); toast("Ten telefon nie potrafi nagrywać w aplikacji."); return; }
     const info = camSetInfo(c, cur.e), target = { e: cur.e, b: c.b.id, d: c.d.id, date: c.d.date || today() };
     cam.chunks = []; cam.rec = rec; cam.t0 = Date.now();
     rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) cam.chunks.push(ev.data); };
     rec.onstop = async () => {
       const dur = Date.now() - cam.t0, type = (rec.mimeType || mime || "video/webm").split(";")[0];
-      const blob = new Blob(cam.chunks, { type }); cam.chunks = []; cam.rec = null;
+      const blob = new Blob(cam.chunks, { type }); cam.chunks = []; cam.rec = null; camMicOff();
       if (wakeLock) { try { wakeLock.release(); } catch { } wakeLock = null; }
       if (!blob.size) { toast("Nagranie jest puste."); render(true); return; }
       const meta = { id: "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), entryId: target.e.id, exId: target.e.exId, b: target.b, d: target.d, date: target.date, ...info, dur, mime: type, size: blob.size, at: Date.now() };
@@ -1273,6 +1285,31 @@
     };
     rec.start(1000);
     try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then((w) => { wakeLock = w; }).catch(() => { }); } catch { }
+    render(true);
+  }
+  // Android: nagrywa natywny ekran kamery (pełny ekran), plik wraca do aplikacji i trafia do tej samej bazy nagrań
+  async function camNativeRec(c, cur) {
+    const P = camNative(); if (!P) return;
+    const info = camSetInfo(c, cur.e), target = { e: cur.e, b: c.b.id, d: c.d.id, date: c.d.date || today() };
+    const label = `${exName(cur.e.exId)} · seria ${info.setNo}${info.kg != null ? ` · ${F(info.kg, 2)} kg` : ""}`;
+    cam.nat = true;
+    if (cam.stream) { cam.stream.getTracks().forEach((t) => t.stop()); cam.stream = null; } // kamera dla ekranu natywnego
+    render(true);
+    let r = null;
+    try { r = await P.record({ facing: cam.facing, label }); } catch (err) { r = { error: String(err && err.message || err) }; }
+    cam.nat = false;
+    if (r && r.facing) cam.facing = r.facing;
+    if (r && r.path) cam.mute = r.audio === false;
+    if (r && r.path) {
+      let blob = null;
+      try { const res = await fetch(window.Capacitor.convertFileSrc(r.path)); if (res.ok) blob = await res.blob(); } catch { }
+      if (blob && blob.size) {
+        const type = "video/mp4", meta = { id: "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), entryId: target.e.id, exId: target.e.exId, b: target.b, d: target.d, date: target.date, ...info, dur: Number(r.dur) || 0, mime: type, size: blob.size, at: Date.now() };
+        try { await vidAdd(meta, new Blob([blob], { type })); toast(`Nagranie zapisane: ${exName(meta.exId)}, seria ${meta.setNo}.`); }
+        catch { toast("Nie udało się zapisać nagrania (brak miejsca?)."); }
+      } else toast("Nie udało się odczytać nagrania.");
+      P.remove({ path: r.path }).catch(() => { });
+    } else if (r && r.error) toast(r.error === "perm" ? "Brak zgody na kamerę. Zezwól na nią w ustawieniach telefonu (Aplikacje → Storklift → Uprawnienia)." : "Nie udało się nagrać filmu.");
     render(true);
   }
   let wakeLock = null;
@@ -3798,10 +3835,11 @@ ${adv() ? `      <div class="card" style="display:grid;gap:12px"><div class="lab
       wkSave(); restArm(); render();
     },
     camRec() {
+      if (cam.nat) return;
       if (cam.rec && cam.rec.state === "recording") { try { cam.rec.stop(); } catch { } return; }
       camStartRec();
     },
-    camFlip() { cam.facing = cam.facing === "environment" ? "user" : "environment"; camStop(); cam.err = ""; render(true); },
+    camFlip() { if (cam.nat) return; cam.facing = cam.facing === "environment" ? "user" : "environment"; camStop(); cam.err = ""; render(true); },
     vidPlay(el) { sheetVideo(el.dataset.v); },
     vidShare() { if (vidShareFile) navigator.share({ files: [vidShareFile], title: "Storklift" }).catch(() => { }); },
     async vidDel(el) {
