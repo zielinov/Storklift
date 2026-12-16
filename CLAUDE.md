@@ -2,13 +2,14 @@
 
 Właściciel: Paweł (nie programista, pisze po polsku). Odpowiadaj po polsku, prosto, bez żargonu.
 
-Ten plik zawiera tylko obowiązujące zasady. Historia decyzji (kto, kiedy, dlaczego) i szczegóły zrobionych funkcji są w dokumencie `claude/storklift-historia-decyzji.md` w projekcie Claude „Aplikacja treningowa”. Czytaj go tylko wtedy, gdy zmieniasz istniejącą funkcję i potrzebujesz jej szczegółów albo gdy Paweł pyta, dlaczego coś działa tak, a nie inaczej. Nowe decyzje: tutaj krótko sama zasada (bez dat i „uwaga Pawła z…”), a w tamtym dokumencie, w sekcji „Nowe wpisy”, data i kontekst. Inne dokumenty w projekcie: kolejka-pomyslow, analiza-konkurencji, materialy-krytyka-i-funkcje.
+Ten plik zawiera tylko obowiązujące zasady. Historia decyzji (kto, kiedy, dlaczego) i szczegóły zrobionych funkcji są w dokumencie `claude/storklift-historia-decyzji.md` w projekcie Claude „Aplikacja treningowa”. Czytaj go tylko wtedy, gdy zmieniasz istniejącą funkcję i potrzebujesz jej szczegółów albo gdy Paweł pyta, dlaczego coś działa tak, a nie inaczej. Nowe decyzje: tutaj krótko sama zasada (bez dat i „uwaga Pawła z…”), a data i kontekst w krótkim dokumencie `claude/storklift-historia-nowe.md` (dopisuj tylko tam; dużego dokumentu historii nie wczytuj, żeby coś dopisać). Inne dokumenty w projekcie: kolejka-pomyslow, analiza-konkurencji, materialy-krytyka-i-funkcje.
 
 ## Jak pracować
 - Edytuj tylko `src/`, `assets/`, `tools/`, `test/`, `native/`, `server/` i `.github/`. Pliki w katalogu głównym generuje `python3 tools/build.py`.
 - Po każdej zmianie: `node test/engine.test.js`, `python3 tools/build.py`, sprawdzenie w Playwright (ekran 390×844), commit, push na `main` (GitHub Pages publikuje sam).
 - Po każdej zmianie aplikacji także wersja w Claude: przeczytaj artefakt https://claude.ai/artifact/JX6tnU8q1mSRGh362wBitC (akcja read), opublikuj `dist/dziennik-silowy.html` z tym `url` i pokaż go Pawłowi.
-- Na początku pracy przeczytaj komentarze Pawła w tym artefakcie. Zrobione poprawki: krótka odpowiedź w wątku i oznaczenie jako rozwiązane (tylko wątki wysłane do Claude); pozostałe opisz Pawłowi.
+- Komentarze Pawła w tym artefakcie czytaj tylko, gdy napisze, że je zostawił. Zrobione poprawki: krótka odpowiedź w wątku i oznaczenie jako rozwiązane (tylko wątki wysłane do Claude); pozostałe opisz Pawłowi.
+- Oszczędzaj tokeny: nie przeszukuj dokumentów projektu (PDF, transkrypcje) przy zadaniach z kodem, nie szukaj w internecie, jeśli rozwiązanie wynika z kodu albo historii, przed dużą przebudową zapytaj Pawła jednym zdaniem, odpowiadaj krótko.
 - Repozytorium jest publiczne: nigdy nie commituj danych treningowych (kopie JSON trzymaj poza repo) ani kluczy.
 - Aplikacja to jeden plik HTML, vanilla JS, bez bibliotek zewnętrznych, działa offline. Artefakt w Claude (dane w bazie artefaktu) i GitHub Pages (localStorage) to ten sam kod; `Store.mode` rozróżnia „cloud” i lokalny.
 - Każda nowa funkcja: zdecyduj, czy jest w widoku prostym, zaawansowanym, czy w obu (settings.ui, funkcja adv()).
